@@ -76,6 +76,9 @@ final class TestApp {
             e.pairingFailures = 0;
             e.webhookLast = "";
             e.webhookLastOk = true;
+            e.autoClickLastAt = 0L;
+            e.autoClickLastKeyword = "";
+            e.autoClickLastOk = true;
             e.updateLatest = "";
             e.updateCheckedAt = 0L;
             e.updateChecking = false;

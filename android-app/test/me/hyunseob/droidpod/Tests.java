@@ -12,6 +12,7 @@ public final class Tests {
         BridgeStateTest.run();
         RulesTest.run();
         UpdateRulesTest.run();
+        AutoClickRulesTest.run();
         MainUiTest.run();
         SelectorTest.run();
         ListMergeTest.run();

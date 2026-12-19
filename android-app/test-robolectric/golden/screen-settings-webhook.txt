@@ -53,6 +53,25 @@ ScrollView
           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
+            Text "Auto-click" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Presses a button as soon as the text you set appears on screen. DroidPod's own screen, the system UI and apps protected by Sensitive App Guard are never touched." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Continuous auto-click" color=#FFF1F3F5 size=14
+              Text "Keeps watching while the accessibility service is on. Does nothing while the screen is off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Continuous auto-click"
+          View bg=#FF2A3038 top=16
+          Text "Text to watch for" color=#FF9AA4B0 size=13 top=14
+          Field "수락" hint="e.g. Accept" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Presses a button whose text or description is exactly this. Separate several words with commas." color=#FF9AA4B0 size=12 top=6
+          Text "Target app packages (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.example.app" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Empty means any app except DroidPod, the system UI and protected apps. Separate with commas; end an entry with .* to include sub-packages." color=#FF9AA4B0 size=12 top=6
+          Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=14 tappable
+          Text "Off. Turn on Continuous auto-click to press the text as soon as it appears." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
             Text "Scripts" color=#FFF1F3F5 size=16
             Text "" color=#FF56D364 size=12
           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
@@ -94,7 +113,7 @@ ScrollView
 == a test with no URL (changes)
 (nothing changed)
 > type "example.com/hook" into field 2 ("https://example.com/hook")
-> tap "Save"
+> tap "Save" (1 of 2)
   toast: "Enter a full http:// or https:// URL."
 == a URL without http or https (changes)
             Text "Webhook URL" color=#FF9AA4B0 size=13 top=14
@@ -103,7 +122,7 @@ ScrollView
 > type "  https://hooks.example.com/droidpod?token=abc123  " into field 2 ("https://example.com/hook")
 > type " s3cret-value " into field 3 ("Signs each delivery with HMAC-SHA256")
 > type "com.whatsapp  com.kakao.talk,,org.telegram.*" into field 4 ("com.whatsapp, com.kakao.talk")
-> tap "Save"
+> tap "Save" (1 of 2)
   pref webhook_packages:  -> com.whatsapp, com.kakao.talk, org.telegram.*
   pref webhook_secret:  -> s3cret-value
   pref webhook_url:  -> https://hooks.example.com/droidpod?token=abc123
@@ -207,7 +226,7 @@ ScrollView
 -           Text "Last test failed: no answer" color=#FFF0B072 size=12 top=10
 +           Text "Last test failed: the server is starting. Try again in a moment." color=#FFF0B072 size=12 top=10
 > type "" into field 2 ("https://example.com/hook")
-> tap "Save"
+> tap "Save" (1 of 2)
   state webhookLast: "Last test failed: the server is starting. Try again in a moment." -> ""
   state webhookLastOk: false -> true
   pref webhook_url: https://hooks.example.com/droidpod?token=abc123 -> 

@@ -25,9 +25,12 @@ import android.hardware.HardwareBuffer;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.Display;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -119,6 +122,20 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile AgentOverlay overlay;
     final ControlScreenHold screenHold = new ControlScreenHold(this);
 
+    // ---- Continuous auto-click watcher. Off unless the owner turns it on in Settings.
+    private static final String AUTO_CLICK_TAG = "DroidPod";
+    /** How long one scan may take and how many nodes it may look at. */
+    private static final long AUTO_CLICK_SCAN_BUDGET_MS = 150;
+    private static final int AUTO_CLICK_MAX_NODES = 600;
+    /** Events are coalesced, and scans are spaced out, so a busy screen stays cheap. */
+    private static final long AUTO_CLICK_DEBOUNCE_MS = 80;
+    private static final long AUTO_CLICK_MIN_INTERVAL_MS = 250;
+    private final AtomicBoolean autoClickScheduled = new AtomicBoolean(false);
+    private final Runnable autoClickScan = this::runAutoClickScan;
+    private volatile Handler autoClickMain;
+    private volatile long lastAutoClickScanAt;
+    private volatile long lastAutoClickAt;
+
     // ---------------------------------------------------------------- lifecycle
 
     @Override
@@ -156,6 +173,192 @@ public class PhoneAccessibilityService extends AccessibilityService {
             // A protected secondary window can appear without changing the foreground package.
             screenHold.checkWindow(pkg);
         }
+        if (Prefs.autoClickEnabled(this) && isAutoClickEvent(type)) {
+            scheduleAutoClickScan(event);
+        }
+    }
+
+    private static boolean isAutoClickEvent(int type) {
+        return type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                || type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED;
+    }
+
+    // ---------------------------------------------------------------- continuous auto-click
+
+    /**
+     * Queues one scan, after a short quiet period, for a screen that just
+     * changed. Cheap enough to call from every accessibility event: only the
+     * owner's switch and the saved filter are read here.
+     */
+    private void scheduleAutoClickScan(AccessibilityEvent event) {
+        long t = now();
+        String filter = Prefs.autoClickPackage(this);
+        if (!AutoClick.packages(filter).isEmpty()) {
+            // With a package filter, only that app's own events wake the scan.
+            String pkg = event.getPackageName() == null ? "" : event.getPackageName().toString();
+            if (!AutoClick.packageAllowed(filter, pkg)) return;
+        }
+        long wait = AUTO_CLICK_DEBOUNCE_MS;
+        if (lastAutoClickAt > 0L) {
+            // A screen that changed inside the cooldown is looked at once the cooldown is over.
+            long cooldownLeft = Prefs.autoClickCooldownMs(this) - (t - lastAutoClickAt);
+            if (cooldownLeft > wait) wait = cooldownLeft;
+        }
+        long sinceScan = t - lastAutoClickScanAt;
+        if (sinceScan >= 0L && sinceScan < AUTO_CLICK_MIN_INTERVAL_MS) {
+            wait = Math.max(wait, AUTO_CLICK_MIN_INTERVAL_MS - sinceScan);
+        }
+        if (!autoClickScheduled.compareAndSet(false, true)) return;
+        Handler h = autoClickMainHandler();
+        if (h == null) {
+            autoClickScheduled.set(false);
+            return;
+        }
+        h.postDelayed(autoClickScan, wait);
+    }
+
+    private Handler autoClickMainHandler() {
+        Handler h = autoClickMain;
+        if (h != null) return h;
+        synchronized (this) {
+            if (autoClickMain == null) {
+                try {
+                    autoClickMain = new Handler(Looper.getMainLooper());
+                } catch (RuntimeException e) {
+                    return null;
+                }
+            }
+            return autoClickMain;
+        }
+    }
+
+    /**
+     * One pass of the watcher: look at the app window the user is in and, if a
+     * button there carries one of the saved words, press it.
+     *
+     * <p>The same rules as remote input hold: nothing is read or touched
+     * while a protected app is on screen, a protected node is skipped, and a
+     * password field is never a target. DroidPod's own screen and the system
+     * UI are never touched either. The cooldown keeps a busy screen from
+     * clicking in a loop.
+     */
+    void runAutoClickScan() {
+        autoClickScheduled.set(false);
+        long t = now();
+        lastAutoClickScanAt = t;
+        if (!Prefs.autoClickEnabled(this)) return;
+        List<String> keywords = AutoClick.keywords(Prefs.autoClickText(this));
+        if (keywords.isEmpty()) return;
+        if (lastAutoClickAt > 0L && t - lastAutoClickAt < Prefs.autoClickCooldownMs(this)) return;
+        if (!isScreenOn()) return;
+        List<AccessibilityWindowInfo> ws = windowsSafe();
+        // Every screen-reading path comes through here first: this refreshes the
+        // guard state the per-node checks below use, and stops while a protected app is up.
+        if (sensitiveOnScreen(ws) != null) return;
+        AccessibilityWindowInfo win = autoClickWindow(ws);
+        if (win == null) return;
+        String pkg = windowPackage(win);
+        if (pkg == null || !autoClickPackageAllowed(pkg)) return;
+        AccessibilityNodeInfo root = win.getRoot();
+        if (root == null) return;
+        AutoClickHit hit = findAutoClickNode(root, keywords);
+        if (hit == null) return;
+        AccessibilityNodeInfo target = actionableAncestor(hit.node, false);
+        if (target == null || !target.isEnabled() || visibleBounds(target) == null) return;
+        boolean ok = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        lastAutoClickAt = now();
+        recordAutoClick(hit.keyword, ok);
+    }
+
+    /** The app window the user is in: the active one, else the focused one, else the topmost app window. */
+    private static AccessibilityWindowInfo autoClickWindow(List<AccessibilityWindowInfo> ws) {
+        for (int pass = 0; pass < 3; pass++) {
+            for (AccessibilityWindowInfo w : ws) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (pass == 0 && !w.isActive()) continue;
+                if (pass == 1 && !w.isFocused()) continue;
+                return w;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the watcher may act in pkg: not DroidPod, not the system UI, not a protected app, and inside the filter. */
+    private boolean autoClickPackageAllowed(String pkg) {
+        if (pkg.isEmpty()) return false;
+        if (BridgeService.PACKAGE.equals(pkg) || SYSTEM_UI.equals(pkg)) return false;
+        if (Prefs.sensitiveGuardEnabled(this) && Prefs.sensitiveApps(this).covers(pkg)) return false;
+        return AutoClick.packageAllowed(Prefs.autoClickPackage(this), pkg);
+    }
+
+    private static final class AutoClickHit {
+        final AccessibilityNodeInfo node;
+        final String keyword;
+
+        AutoClickHit(AccessibilityNodeInfo node, String keyword) {
+            this.node = node;
+            this.keyword = keyword;
+        }
+    }
+
+    /**
+     * Breadth-first search of one window's tree for a visible, enabled node
+     * whose text or description is one of the saved words. The same visibility
+     * rules as the screen tree apply, so a node inside a Compose holder is
+     * reached while one that is scrolled away is not.
+     */
+    private AutoClickHit findAutoClickNode(AccessibilityNodeInfo root, List<String> keywords) {
+        if (root == null || isProtectedNode(root)) return null;
+        long deadline = now() + AUTO_CLICK_SCAN_BUDGET_MS;
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        queue.add(root);
+        int visited = 0;
+        int queued = 1;
+        while (!queue.isEmpty()) {
+            if (visited >= AUTO_CLICK_MAX_NODES || now() > deadline) return null;
+            AccessibilityNodeInfo n = queue.poll();
+            CharSequence pn = n.getPackageName();
+            if (pn != null) {
+                String p = pn.toString();
+                if (BridgeService.PACKAGE.equals(p) || SYSTEM_UI.equals(p)) continue;
+            }
+            if (isProtectedNode(n)) continue;
+            if (n.isVisibleToUser()) {
+                visited++;
+                if (n.isEnabled() && !isPasswordNode(n)) {
+                    String text = str(realText(n));
+                    String desc = str(n.getContentDescription());
+                    if (!isProtectedText(n, text) && !isProtectedText(n, desc)) {
+                        String kw = AutoClick.match(text, desc, keywords);
+                        if (kw != null) return new AutoClickHit(n, kw);
+                    }
+                }
+            }
+            int cc = n.getChildCount();
+            if (cc == 0) continue;
+            for (int i = 0; i < cc; i++) {
+                if (queued >= AUTO_CLICK_MAX_NODES || now() > deadline) return null;
+                AccessibilityNodeInfo c = n.getChild(i);
+                if (c == null) continue;
+                if (!c.isVisibleToUser() && !Visibility.opens(n, c)) continue;
+                queued++;
+                queue.add(c);
+            }
+        }
+        return null;
+    }
+
+    private void recordAutoClick(String keyword, boolean ok) {
+        String kw = keyword == null ? "" : keyword;
+        BridgeState.update(bs -> {
+            bs.autoClickLastAt = System.currentTimeMillis();
+            bs.autoClickLastKeyword = kw;
+            bs.autoClickLastOk = ok;
+        });
+        // The watched word and the app stay out of logcat: only whether the click went through.
+        Log.i(AUTO_CLICK_TAG, "auto_click clicked=" + (ok ? 1 : 0));
     }
 
     private static boolean isStructuralContentChange(int type, AccessibilityEvent event) {
@@ -173,6 +376,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        Handler h = autoClickMain;
+        if (h != null) h.removeCallbacks(autoClickScan);
+        autoClickScheduled.set(false);
         currentEditor = null;
         clearScreenshots();
         if (instance == this) instance = null;

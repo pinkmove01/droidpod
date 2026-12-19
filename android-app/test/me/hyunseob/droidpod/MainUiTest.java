@@ -37,6 +37,9 @@ final class MainUiTest {
         bs.pairingLockedUntilElapsed = 0L;
         bs.webhookLast = "";
         bs.webhookLastOk = true;
+        bs.autoClickLastAt = 0L;
+        bs.autoClickLastKeyword = "";
+        bs.autoClickLastOk = true;
         bs.updateLatest = "";
         bs.updateCheckedAt = 0L;
         bs.updateChecking = false;

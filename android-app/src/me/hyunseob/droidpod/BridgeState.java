@@ -109,6 +109,12 @@ final class BridgeState {
     /** The last webhook delivery in words, for the app's status line; empty before the first one. */
     final String webhookLast;
     final boolean webhookLastOk;
+    /** Unix milliseconds of the last click the auto-click watcher made, or 0 when there is none. */
+    final long autoClickLastAt;
+    /** The watched word whose button it pressed. */
+    final String autoClickLastKeyword;
+    /** Whether the app accepted the click; false when ACTION_CLICK was refused. */
+    final boolean autoClickLastOk;
     /** Legacy (SDK<30) MediaProjection screenshot consent is granted and usable. */
     final boolean legacyScreenshotReady;
     /** Legacy consent dialog is showing; remote tree/input is refused meanwhile. */
@@ -167,6 +173,9 @@ final class BridgeState {
         pairingFailures = e.pairingFailures;
         webhookLast = e.webhookLast;
         webhookLastOk = e.webhookLastOk;
+        autoClickLastAt = e.autoClickLastAt;
+        autoClickLastKeyword = e.autoClickLastKeyword == null ? "" : e.autoClickLastKeyword;
+        autoClickLastOk = e.autoClickLastOk;
         legacyScreenshotReady = e.legacyScreenshotReady;
         legacyConsentPending = e.legacyConsentPending;
         scriptPolicy = e.scriptPolicy;
@@ -213,6 +222,9 @@ final class BridgeState {
         int pairingFailures = 0;
         String webhookLast = "";
         boolean webhookLastOk = true;
+        long autoClickLastAt = 0L;
+        String autoClickLastKeyword = "";
+        boolean autoClickLastOk = true;
         boolean legacyScreenshotReady = false;
         boolean legacyConsentPending = false;
         String scriptPolicy = "";
@@ -260,6 +272,9 @@ final class BridgeState {
             pairingFailures = s.pairingFailures;
             webhookLast = s.webhookLast;
             webhookLastOk = s.webhookLastOk;
+            autoClickLastAt = s.autoClickLastAt;
+            autoClickLastKeyword = s.autoClickLastKeyword;
+            autoClickLastOk = s.autoClickLastOk;
             legacyScreenshotReady = s.legacyScreenshotReady;
             legacyConsentPending = s.legacyConsentPending;
             scriptPolicy = s.scriptPolicy;

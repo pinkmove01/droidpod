@@ -219,6 +219,24 @@
     <string name="webhook_delivery_with_time">%1$s · %2$s</string>
     <string name="webhook_test_server_starting">Last test failed: the server is starting. Try again in a moment.</string>
 
+    <!-- Settings: Auto-click -->
+    <string name="settings_auto_click_title">Auto-click</string>
+    <string name="settings_auto_click_desc">Presses a button as soon as the text you set appears on screen. DroidPod\'s own screen, the system UI and apps protected by Sensitive App Guard are never touched.</string>
+    <string name="settings_auto_click_switch_title">Continuous auto-click</string>
+    <string name="settings_auto_click_switch_desc">Keeps watching while the accessibility service is on. Does nothing while the screen is off.</string>
+    <string name="settings_auto_click_text_label">Text to watch for</string>
+    <string name="settings_auto_click_text_hint">e.g. Accept</string>
+    <string name="settings_auto_click_text_desc">Presses a button whose text or description is exactly this. Separate several words with commas.</string>
+    <string name="settings_auto_click_package_label">Target app packages (optional)</string>
+    <string name="settings_auto_click_package_hint">com.example.app</string>
+    <string name="settings_auto_click_package_desc">Empty means any app except DroidPod, the system UI and protected apps. Separate with commas; end an entry with .* to include sub-packages.</string>
+    <string name="auto_click_badge_off">Off</string>
+    <string name="auto_click_badge_on">On</string>
+    <string name="auto_click_status_off">Off. Turn on Continuous auto-click to press the text as soon as it appears.</string>
+    <string name="auto_click_status_idle">On. Nothing clicked yet.</string>
+    <string name="auto_click_status_last">Last auto-click: %1$s · \'%2$s\'</string>
+    <string name="auto_click_status_last_failed">Last auto-click did not go through: %1$s · \'%2$s\'</string>
+
     <!-- Settings: Scripts -->
     <string name="settings_scripts_title">Scripts</string>
     <string name="settings_scripts_desc">AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you.</string>
@@ -313,6 +331,10 @@
     <string name="toast_webhook_off">Webhook is off.</string>
     <string name="toast_webhook_saved">Webhook saved.</string>
     <string name="toast_webhook_add_url_first">Add a webhook URL first.</string>
+    <string name="toast_auto_click_saved">Auto-click settings saved.</string>
+    <string name="toast_auto_click_off">Continuous auto-click is off.</string>
+    <string name="toast_auto_click_text_required">Enter the text to watch for.</string>
+    <string name="toast_auto_click_package_invalid">Enter package names like com.example.app (or com.example.*).</string>
     <string name="toast_copied">%1$s copied</string>
     <string name="toast_not_tailscale_link">That link is not a Tailscale link, so it was not opened.</string>
     <string name="toast_cannot_open_screen">Could not open that screen on this device.</string>

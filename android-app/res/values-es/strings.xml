@@ -270,6 +270,10 @@
     <string name="toast_webhook_off">El webhook está apagado.</string>
     <string name="toast_webhook_saved">Webhook guardado.</string>
     <string name="toast_webhook_add_url_first">Primero agrega una URL de webhook.</string>
+    <string name="toast_auto_click_saved">Configuración de clic automático guardada.</string>
+    <string name="toast_auto_click_off">Clic automático continuo desactivado.</string>
+    <string name="toast_auto_click_text_required">Escribe el texto a vigilar.</string>
+    <string name="toast_auto_click_package_invalid">Escribe nombres de paquete como com.example.app (o com.example.*).</string>
     <string name="toast_copied">Se copió %1$s</string>
     <string name="toast_not_tailscale_link">Ese enlace no es de Tailscale, así que no se abrió.</string>
     <string name="toast_cannot_open_screen">No se pudo abrir esa pantalla en este dispositivo.</string>
@@ -325,6 +329,24 @@
 
     <!-- Scripts & Owner Sessions -->
     <string name="clients_owner_sessions">Navegadores con sesión iniciada para aprobar scripts: %1$d</string>
+    <!-- Settings: Auto-click -->
+    <string name="settings_auto_click_title">Clic automático</string>
+    <string name="settings_auto_click_desc">Pulsa un botón en cuanto aparece en pantalla el texto que indiques. Nunca toca la pantalla de DroidPod, la interfaz del sistema ni las apps protegidas por Sensitive App Guard.</string>
+    <string name="settings_auto_click_switch_title">Clic automático continuo</string>
+    <string name="settings_auto_click_switch_desc">Sigue vigilando mientras el servicio de accesibilidad esté activo. No hace nada con la pantalla apagada.</string>
+    <string name="settings_auto_click_text_label">Texto a vigilar</string>
+    <string name="settings_auto_click_text_hint">p. ej. Aceptar</string>
+    <string name="settings_auto_click_text_desc">Pulsa un botón cuyo texto o descripción sea exactamente este. Separa varias palabras con comas.</string>
+    <string name="settings_auto_click_package_label">Paquetes de app objetivo (opcional)</string>
+    <string name="settings_auto_click_package_hint">com.example.app</string>
+    <string name="settings_auto_click_package_desc">Vacío significa cualquier app salvo DroidPod, la interfaz del sistema y las apps protegidas. Separa con comas; termina una entrada en .* para incluir subpaquetes.</string>
+    <string name="auto_click_badge_off">Apagado</string>
+    <string name="auto_click_badge_on">Activado</string>
+    <string name="auto_click_status_off">Apagado. Activa Clic automático continuo para pulsar el texto en cuanto aparezca.</string>
+    <string name="auto_click_status_idle">Activado. Todavía no se ha pulsado nada.</string>
+    <string name="auto_click_status_last">Último clic automático: %1$s · \'%2$s\'</string>
+    <string name="auto_click_status_last_failed">El último clic automático no se aplicó: %1$s · \'%2$s\'</string>
+
     <string name="settings_scripts_title">Scripts</string>
     <string name="settings_scripts_desc">Los clientes de IA pueden ejecutar JavaScript en el teléfono en una sola llamada y guardar scripts para volver a ejecutarlos. La política decide qué necesita tu aprobación; cada solicitud que debes aprobar se abre mediante un enlace que te da el cliente.</string>
     <string name="settings_scripts_policy_label">Política</string>

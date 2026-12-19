@@ -120,6 +120,12 @@ final class AndroidStrings implements UiStrings {
             case WEBHOOK_STATUS_PAUSED_IDLE: return R.string.webhook_status_paused_idle;
             case WEBHOOK_STATUS_ACTIVE_IDLE: return R.string.webhook_status_active_idle;
             case WEBHOOK_STATUS_PAUSED_LAST: return R.string.webhook_status_paused_last;
+            case AUTO_CLICK_BADGE_OFF: return R.string.auto_click_badge_off;
+            case AUTO_CLICK_BADGE_ON: return R.string.auto_click_badge_on;
+            case AUTO_CLICK_STATUS_OFF: return R.string.auto_click_status_off;
+            case AUTO_CLICK_STATUS_IDLE: return R.string.auto_click_status_idle;
+            case AUTO_CLICK_STATUS_LAST: return R.string.auto_click_status_last;
+            case AUTO_CLICK_STATUS_LAST_FAILED: return R.string.auto_click_status_last_failed;
             case CHECKS_SUMMARY_SHOW: return R.string.checks_summary_show;
             case CHECKS_SUMMARY_HIDE: return R.string.checks_summary_hide;
             case STATUS_FUNNEL_NOT_ENABLED: return R.string.status_funnel_not_enabled;

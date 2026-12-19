@@ -205,6 +205,11 @@ public class MainActivity extends Activity {
     private Button webhookTestButton;
     private TextView webhookStatus;
     private boolean webhookTesting;
+    private Switch autoClickSwitch;
+    private EditText autoClickTextInput;
+    private EditText autoClickPackageInput;
+    private TextView autoClickBadge;
+    private TextView autoClickStatus;
     private TextView checksSummaryText;
     private LinearLayout checksListBox;
     private View settingsRestrictedBox;
@@ -877,6 +882,8 @@ public class MainActivity extends Activity {
         hookCard.addView(webhookStatus, topMargin(10));
         container.addView(hookCard, topMargin(14));
 
+        container.addView(buildAutoClickCard(), topMargin(14));
+
         container.addView(buildScriptsCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
 
@@ -923,6 +930,106 @@ public class MainActivity extends Activity {
         container.addView(footer, topMargin(20));
 
         return container;
+    }
+
+    private LinearLayout buildAutoClickCard() {
+        LinearLayout card = card();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(text(getString(R.string.settings_auto_click_title), 16, TEXT, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        autoClickBadge = text("", 12, TEXT_DIM, true);
+        header.addView(autoClickBadge, wrap());
+        card.addView(header);
+
+        TextView desc = text(getString(R.string.settings_auto_click_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        TextView switchDetail = text(getString(R.string.settings_auto_click_switch_desc), 12, TEXT_DIM, false);
+        switchDetail.setLineSpacing(dp(2), 1f);
+        String switchTitle = getString(R.string.settings_auto_click_switch_title);
+        autoClickSwitch = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        autoClickSwitch.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        autoClickSwitch.setTrackTintList(new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        autoClickSwitch.setMinHeight(dp(48));
+        autoClickSwitch.setContentDescription(switchTitle);
+        autoClickSwitch.setChecked(Prefs.autoClickEnabled(this));
+        autoClickSwitch.setOnCheckedChangeListener((v, on) -> onAutoClickSwitchChanged(on));
+        card.addView(settingRow(switchTitle, switchDetail, autoClickSwitch), topMargin(14));
+
+        addDivider(card, 16);
+        card.addView(text(getString(R.string.settings_auto_click_text_label), 13, TEXT_DIM, true), topMargin(14));
+        autoClickTextInput = field(Prefs.autoClickText(this), getString(R.string.settings_auto_click_text_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(autoClickTextInput, fieldParams());
+        TextView textDesc = text(getString(R.string.settings_auto_click_text_desc), 12, TEXT_DIM, false);
+        textDesc.setLineSpacing(dp(2), 1f);
+        card.addView(textDesc, topMargin(6));
+
+        card.addView(text(getString(R.string.settings_auto_click_package_label), 13, TEXT_DIM, true), topMargin(12));
+        autoClickPackageInput = field(Prefs.autoClickPackage(this), getString(R.string.settings_auto_click_package_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(autoClickPackageInput, fieldParams());
+        TextView packageDesc = text(getString(R.string.settings_auto_click_package_desc), 12, TEXT_DIM, false);
+        packageDesc.setLineSpacing(dp(2), 1f);
+        card.addView(packageDesc, topMargin(6));
+
+        Button save = button(getString(R.string.action_save), false);
+        save.setOnClickListener(v -> saveAutoClick(true));
+        card.addView(save, topMargin(14, true));
+
+        autoClickStatus = text("", 12, TEXT_DIM, false);
+        autoClickStatus.setLineSpacing(dp(2), 1f);
+        card.addView(autoClickStatus, topMargin(10));
+        return card;
+    }
+
+    /** Turning the switch writes the settings at once, so an owner who leaves the field alone is watched for right away. */
+    private void onAutoClickSwitchChanged(boolean on) {
+        if (!on) {
+            Prefs.saveAutoClick(this, false,
+                    autoClickTextInput.getText().toString(), autoClickPackageInput.getText().toString());
+            updateUi();
+            return;
+        }
+        if (!saveAutoClick(false)) setAutoClickSwitch(false);
+    }
+
+    /** Stores what the auto-click card holds. Returns false, with a toast, when a field cannot be used. */
+    private boolean saveAutoClick(boolean announce) {
+        boolean enabled = autoClickSwitch != null && autoClickSwitch.isChecked();
+        String text = autoClickTextInput.getText().toString().trim();
+        String packages = autoClickPackageInput.getText().toString().trim();
+        if (enabled && AutoClick.keywords(text).isEmpty()) {
+            Toast.makeText(this, R.string.toast_auto_click_text_required, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (!AutoClick.validPackages(packages)) {
+            Toast.makeText(this, R.string.toast_auto_click_package_invalid, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        Prefs.saveAutoClick(this, enabled, text, packages);
+        autoClickTextInput.setText(Prefs.autoClickText(this));
+        autoClickPackageInput.setText(Prefs.autoClickPackage(this));
+        autoClickTextInput.clearFocus();
+        autoClickPackageInput.clearFocus();
+        if (announce) {
+            Toast.makeText(this, enabled ? R.string.toast_auto_click_saved : R.string.toast_auto_click_off,
+                    Toast.LENGTH_SHORT).show();
+        }
+        updateUi();
+        return true;
+    }
+
+    /** Puts the switch back without saving when it could not be turned on. */
+    private void setAutoClickSwitch(boolean on) {
+        if (autoClickSwitch == null) return;
+        autoClickSwitch.setOnCheckedChangeListener(null);
+        autoClickSwitch.setChecked(on);
+        autoClickSwitch.setOnCheckedChangeListener((v, checked) -> onAutoClickSwitchChanged(checked));
     }
 
     private LinearLayout buildUpdatesCard() {
@@ -1029,6 +1136,8 @@ public class MainActivity extends Activity {
         in.overlayOn = Prefs.showOverlayEnabled(this);
         in.webhookConfigured = !Prefs.webhookUrl(this).isEmpty();
         in.webhookTesting = webhookTesting;
+        in.autoClickEnabled = Prefs.autoClickEnabled(this);
+        in.autoClickLastTime = in.st.autoClickLastAt > 0L ? formatDateTime(in.st.autoClickLastAt) : "";
         in.appVersion = Updater.currentVersion(this);
         in.updateBlocker = Updater.blocker(this, false);
         in.updateCheckedTime = in.st.updateCheckedAt > 0L ? formatDateTime(in.st.updateCheckedAt) : "";
@@ -1167,6 +1276,11 @@ public class MainActivity extends Activity {
         setText(webhookStatus, ui.webhookLine);
         webhookStatus.setTextColor(textOf(ui.webhookLineTone));
         setEnabled(webhookTestButton, ui.webhookTestEnabled);
+
+        setText(autoClickBadge, ui.autoClickBadge);
+        autoClickBadge.setTextColor(textOf(ui.autoClickBadgeTone));
+        setText(autoClickStatus, ui.autoClickLine);
+        autoClickStatus.setTextColor(textOf(ui.autoClickLineTone));
 
         setText(updateStatus, ui.updateStatus);
         updateStatus.setTextColor(textOf(ui.updateStatusTone));

@@ -112,6 +112,9 @@ final class MainUi {
         boolean overlayOn;
         boolean webhookConfigured;
         boolean webhookTesting;
+        boolean autoClickEnabled;
+        /** BridgeState.autoClickLastAt in words; empty when there is none. */
+        String autoClickLastTime;
         String appVersion;
         /** Why the owner cannot install an update now: a code of {@link UpdateRules}, or empty. */
         String updateBlocker;
@@ -209,6 +212,10 @@ final class MainUi {
     String webhookLine;
     Tone webhookLineTone;
     boolean webhookTestEnabled;
+    String autoClickBadge;
+    Tone autoClickBadgeTone;
+    String autoClickLine;
+    Tone autoClickLineTone;
     boolean showChecks;
     String checksSummary;
     Tone checksTone;
@@ -516,6 +523,8 @@ final class MainUi {
 
         // ---- Settings views
         ui.webhook(in.webhookConfigured, paused, in.webhookTesting, st.webhookLast, st.webhookLastOk, s);
+        ui.autoClick(in.autoClickEnabled, st.autoClickLastAt, in.autoClickLastTime,
+                st.autoClickLastKeyword, st.autoClickLastOk, s);
 
         ui.showChecks = in.checksExpanded || done < 5;
         ui.checksSummary = s.get(ui.showChecks ? UiStrings.Key.CHECKS_SUMMARY_HIDE : UiStrings.Key.CHECKS_SUMMARY_SHOW,
@@ -632,6 +641,23 @@ final class MainUi {
             webhookLineTone = lastOk ? Tone.GREEN : Tone.AMBER;
         }
         webhookTestEnabled = !testing;
+    }
+
+    private void autoClick(boolean enabled, long lastAt, String lastTime, String lastKeyword, boolean lastOk, UiStrings s) {
+        autoClickBadge = s.get(enabled ? UiStrings.Key.AUTO_CLICK_BADGE_ON : UiStrings.Key.AUTO_CLICK_BADGE_OFF);
+        autoClickBadgeTone = enabled ? Tone.GREEN : Tone.DIM;
+        autoClickLineTone = Tone.DIM;
+        if (!enabled) {
+            autoClickLine = s.get(UiStrings.Key.AUTO_CLICK_STATUS_OFF);
+        } else if (lastAt <= 0L || lastTime == null || lastTime.isEmpty()) {
+            autoClickLine = s.get(UiStrings.Key.AUTO_CLICK_STATUS_IDLE);
+            autoClickLineTone = Tone.GREEN;
+        } else {
+            String kw = lastKeyword == null ? "" : lastKeyword;
+            autoClickLine = s.get(lastOk ? UiStrings.Key.AUTO_CLICK_STATUS_LAST
+                            : UiStrings.Key.AUTO_CLICK_STATUS_LAST_FAILED, lastTime, kw);
+            autoClickLineTone = lastOk ? Tone.GREEN : Tone.AMBER;
+        }
     }
 
     private static String startErrorDesc(String err, UiStrings s) {

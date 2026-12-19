@@ -46,6 +46,14 @@ final class Prefs {
     /** Set when the user requests a Tailscale node reset; cleared only after tsnet state is deleted. */
     static final String KEY_PENDING_TS_RESET = "pending_ts_reset";
     static final String KEY_LAST_EXIT_TS = "last_seen_exit_ts";
+    /** Continuous auto-click watcher, off until the owner turns it on. */
+    public static final String KEY_AUTO_CLICK_ENABLED = "auto_click_enabled";
+    /** One word, or several separated by commas, whose button is tapped when it appears. */
+    public static final String KEY_AUTO_CLICK_TEXT = "auto_click_text";
+    /** Optional comma-separated package filter; empty means every app the guard allows. */
+    public static final String KEY_AUTO_CLICK_PACKAGE = "auto_click_package";
+    /** Minimum milliseconds between two auto-clicks. */
+    public static final String KEY_AUTO_CLICK_COOLDOWN_MS = "auto_click_cooldown_ms";
     /** Whether the app asks GitHub once a day for a newer release, on by default. */
     static final String KEY_UPDATE_CHECKS = "update_checks";
     /** Whether a paired client with control access may start an update, on by default. */
@@ -192,6 +200,44 @@ final class Prefs {
     static void setKeepScreenOn(Context ctx, boolean enabled) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply();
         if (!enabled) PhoneAccessibilityService.releaseScreenHold();
+    }
+
+    public static boolean autoClickEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_CLICK_ENABLED, false);
+    }
+
+    /** The words to watch for, as saved; {@link AutoClick#DEFAULT_TEXT} until the owner saves another. */
+    public static String autoClickText(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_AUTO_CLICK_TEXT, AutoClick.DEFAULT_TEXT);
+    }
+
+    /** Optional package filter, as saved; empty means any app the guard allows. */
+    public static String autoClickPackage(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_AUTO_CLICK_PACKAGE, "");
+    }
+
+    static long autoClickCooldownMs(Context ctx) {
+        return AutoClick.normalizeCooldown(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_AUTO_CLICK_COOLDOWN_MS, AutoClick.DEFAULT_COOLDOWN_MS));
+    }
+
+    /** Saves the watcher's settings. Only the app's own screen calls this, so no client can turn it on. */
+    static void saveAutoClick(Context ctx, boolean enabled, String text, String packages) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String cleanText = AutoClick.normalizeText(text);
+        String cleanPackages = AutoClick.normalizePackages(packages);
+        long cooldown = AutoClick.normalizeCooldown(sp.getLong(KEY_AUTO_CLICK_COOLDOWN_MS, AutoClick.DEFAULT_COOLDOWN_MS));
+        sp.edit()
+                .putBoolean(KEY_AUTO_CLICK_ENABLED, enabled)
+                .putString(KEY_AUTO_CLICK_TEXT, cleanText)
+                .putString(KEY_AUTO_CLICK_PACKAGE, cleanPackages)
+                .putLong(KEY_AUTO_CLICK_COOLDOWN_MS, cooldown)
+                .apply();
+        // Neither the watched words nor the package names go to logcat: counts only.
+        Log.i(TAG, "auto_click=" + (enabled ? "on" : "off") + " keywords=" + AutoClick.keywords(cleanText).size()
+                + " filtered=" + !AutoClick.packages(cleanPackages).isEmpty());
     }
 
     static boolean updateChecksEnabled(Context ctx) {

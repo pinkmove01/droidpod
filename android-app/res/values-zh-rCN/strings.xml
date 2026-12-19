@@ -210,6 +210,24 @@
     <string name="webhook_delivery_with_time">%1$s · %2$s</string>
     <string name="webhook_test_server_starting">上次测试失败：服务器正在启动，请稍后重试。</string>
 
+    <!-- Settings: Auto-click -->
+    <string name="settings_auto_click_title">自动点击</string>
+    <string name="settings_auto_click_desc">屏幕上出现你设定的文字时，立即按下该按钮。绝不触碰 DroidPod 自己的屏幕、系统界面以及受 Sensitive App Guard 保护的应用。</string>
+    <string name="settings_auto_click_switch_title">持续自动点击</string>
+    <string name="settings_auto_click_switch_desc">无障碍服务开启期间持续监视。屏幕关闭时不执行任何操作。</string>
+    <string name="settings_auto_click_text_label">要监视的文字</string>
+    <string name="settings_auto_click_text_hint">例如：接受</string>
+    <string name="settings_auto_click_text_desc">当按钮的文字或描述与此完全一致时按下。多个词用逗号分隔。</string>
+    <string name="settings_auto_click_package_label">目标应用包名（可选）</string>
+    <string name="settings_auto_click_package_hint">com.example.app</string>
+    <string name="settings_auto_click_package_desc">留空表示除 DroidPod、系统界面和受保护应用之外的所有应用。用逗号分隔；条目以 .* 结尾可包含子包。</string>
+    <string name="auto_click_badge_off">关闭</string>
+    <string name="auto_click_badge_on">开启</string>
+    <string name="auto_click_status_off">已关闭。开启“持续自动点击”后，设定文字一出现就会立即按下。</string>
+    <string name="auto_click_status_idle">已开启。尚未点击过。</string>
+    <string name="auto_click_status_last">上次自动点击：%1$s · \'%2$s\'</string>
+    <string name="auto_click_status_last_failed">上次自动点击未生效：%1$s · \'%2$s\'</string>
+
     <!-- Settings: Scripts -->
     <string name="settings_scripts_title">脚本</string>
     <string name="settings_scripts_desc">AI 客户端可以在手机上一次运行 JavaScript，并保存脚本以便再次运行。由策略决定哪些操作需要你批准；需要批准的请求会以客户端提供的链接打开。</string>
@@ -303,6 +321,10 @@
     <string name="toast_webhook_off">Webhook 已关闭。</string>
     <string name="toast_webhook_saved">Webhook 已保存。</string>
     <string name="toast_webhook_add_url_first">请先添加 Webhook URL。</string>
+    <string name="toast_auto_click_saved">自动点击设置已保存。</string>
+    <string name="toast_auto_click_off">已关闭持续自动点击。</string>
+    <string name="toast_auto_click_text_required">请输入要监视的文字。</string>
+    <string name="toast_auto_click_package_invalid">请输入 com.example.app 形式的包名（或 com.example.*）。</string>
     <string name="toast_copied">已复制 %1$s</string>
     <string name="toast_not_tailscale_link">该链接不是 Tailscale 链接，因此未打开。</string>
     <string name="toast_cannot_open_screen">无法在此设备上打开该页面。</string>
