@@ -72,6 +72,27 @@ ScrollView
           Text "Off. Turn on Continuous auto-click to press the text as soon as it appears." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
+            Text "Passenger announcement (auto TTS)" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "When route guidance to a destination starts in Kakao Navi or Kakao T Driver, plays a chime and reads the announcement below after the delay." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Passenger announcement" color=#FFF1F3F5 size=14
+              Text "Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
+          View bg=#FF2A3038 top=16
+          Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
+          Field "90" hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "After route guidance starts, waits this many seconds before announcing. Default 90 seconds (1 min 30 sec); 5 to 1800." color=#FF9AA4B0 size=12 top=6
+          Text "Announcement text" color=#FF9AA4B0 size=13 top=12
+          Field "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다." hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
+          Text "{dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played." color=#FF9AA4B0 size=12 top=6
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Turn on Passenger announcement to speak it after route guidance starts." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
             Text "Scripts" color=#FFF1F3F5 size=16
             Text "" color=#FF56D364 size=12
           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
@@ -154,7 +175,7 @@ ScrollView
 -           Text "Off. Turn on Continuous auto-click to press the text as soon as it appears." color=#FF9AA4B0 size=12 top=10
 +           Text "On. Nothing clicked yet." color=#FF56D364 size=12 top=10
 > type "  " into field 5 ("e.g. Accept")
-> tap "Save" (2 of 2)
+> tap "Save" (2 of 3)
   toast: "Enter the text to watch for."
 == no word cannot be saved while it is on (changes)
             Text "Text to watch for" color=#FF9AA4B0 size=13 top=14
@@ -162,7 +183,7 @@ ScrollView
 +           Field "  " hint="e.g. Accept" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
 > type " 수락 , 받기 " into field 5 ("e.g. Accept")
 > type "not a package" into field 6 ("com.example.app")
-> tap "Save" (2 of 2)
+> tap "Save" (2 of 3)
   toast: "Enter package names like com.example.app (or com.example.*)."
 == a filter that is not a package is refused (changes)
             Text "Text to watch for" color=#FF9AA4B0 size=13 top=14
@@ -173,7 +194,7 @@ ScrollView
 -           Field "" hint="com.example.app" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
 +           Field "not a package" hint="com.example.app" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
 > type " com.example.call , com.example.phone.* " into field 6 ("com.example.app")
-> tap "Save" (2 of 2)
+> tap "Save" (2 of 3)
   pref auto_click_package:  -> com.example.call, com.example.phone.*
   pref auto_click_text: 수락 -> 수락, 받기
   toast: "Auto-click settings saved."

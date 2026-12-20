@@ -40,6 +40,12 @@ final class MainUiTest {
         bs.autoClickLastAt = 0L;
         bs.autoClickLastKeyword = "";
         bs.autoClickLastOk = true;
+        bs.announcementLastAt = 0L;
+        bs.announcementLastDest = "";
+        bs.announcementLastEta = "";
+        bs.announcementScheduledAt = 0L;
+        bs.announcementScheduledDest = "";
+        bs.announcementScheduledEta = "";
         bs.updateLatest = "";
         bs.updateCheckedAt = 0L;
         bs.updateChecking = false;

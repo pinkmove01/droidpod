@@ -126,6 +126,13 @@ final class AndroidStrings implements UiStrings {
             case AUTO_CLICK_STATUS_IDLE: return R.string.auto_click_status_idle;
             case AUTO_CLICK_STATUS_LAST: return R.string.auto_click_status_last;
             case AUTO_CLICK_STATUS_LAST_FAILED: return R.string.auto_click_status_last_failed;
+            case ANNOUNCEMENT_BADGE_OFF: return R.string.announcement_badge_off;
+            case ANNOUNCEMENT_BADGE_ON: return R.string.announcement_badge_on;
+            case ANNOUNCEMENT_STATUS_OFF: return R.string.announcement_status_off;
+            case ANNOUNCEMENT_STATUS_IDLE: return R.string.announcement_status_idle;
+            case ANNOUNCEMENT_STATUS_SCHEDULED: return R.string.announcement_status_scheduled;
+            case ANNOUNCEMENT_STATUS_LAST: return R.string.announcement_status_last;
+            case ANNOUNCEMENT_SUMMARY_DEFAULT: return R.string.announcement_summary_default;
             case CHECKS_SUMMARY_SHOW: return R.string.checks_summary_show;
             case CHECKS_SUMMARY_HIDE: return R.string.checks_summary_hide;
             case STATUS_FUNNEL_NOT_ENABLED: return R.string.status_funnel_not_enabled;

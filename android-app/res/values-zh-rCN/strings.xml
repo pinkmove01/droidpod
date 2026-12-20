@@ -228,6 +228,26 @@
     <string name="auto_click_status_last">上次自动点击：%1$s · \'%2$s\'</string>
     <string name="auto_click_status_last_failed">上次自动点击未生效：%1$s · \'%2$s\'</string>
 
+    <!-- Settings: 乘客播报（自动 TTS） -->
+    <string name="settings_announcement_title">乘客播报（自动 TTS）</string>
+    <string name="settings_announcement_desc">在 Kakao Navi 或 Kakao T 司机端开始前往目的地的路线导航时，先播放提示音，等待下方延迟后朗读播报内容。</string>
+    <string name="settings_announcement_switch_title">乘客播报</string>
+    <string name="settings_announcement_switch_desc">无障碍服务开启期间监视 Kakao Navi（com.locnall.KimGiSa）和 Kakao T 司机端（com.kakao.taxi.driver）。前往接乘客的导航会被忽略。</string>
+    <string name="settings_announcement_delay_label">导航开始后的延迟（秒）</string>
+    <string name="settings_announcement_delay_hint">90</string>
+    <string name="settings_announcement_delay_desc">路线导航开始后等待这么多秒再播报。默认 90 秒（1 分 30 秒）；5 到 1800。</string>
+    <string name="settings_announcement_template_label">播报内容</string>
+    <string name="settings_announcement_template_hint">乘客您好，现在播报…</string>
+    <string name="settings_announcement_template_desc">{dest} 会替换为目的地，{eta} 会替换为预计剩余时间。无法读取其中任一项时，会播放不含它们的默认播报。</string>
+    <string name="action_test_play">试听</string>
+    <string name="announcement_badge_off">关闭</string>
+    <string name="announcement_badge_on">开启</string>
+    <string name="announcement_status_off">已关闭。开启乘客播报后，路线导航开始时会朗读播报。</string>
+    <string name="announcement_status_idle">等待中。Kakao Navi 或 Kakao T 司机端开始路线导航时就会播报。</string>
+    <string name="announcement_status_scheduled">已预约播报：%1$s · %2$s</string>
+    <string name="announcement_status_last">上次播报：%1$s · %2$s</string>
+    <string name="announcement_summary_default">默认内容</string>
+
     <!-- Settings: Scripts -->
     <string name="settings_scripts_title">脚本</string>
     <string name="settings_scripts_desc">AI 客户端可以在手机上一次运行 JavaScript，并保存脚本以便再次运行。由策略决定哪些操作需要你批准；需要批准的请求会以客户端提供的链接打开。</string>
@@ -325,6 +345,9 @@
     <string name="toast_auto_click_off">已关闭持续自动点击。</string>
     <string name="toast_auto_click_text_required">请输入要监视的文字。</string>
     <string name="toast_auto_click_package_invalid">请输入 com.example.app 形式的包名（或 com.example.*）。</string>
+    <string name="toast_announcement_saved">已保存播报设置。</string>
+    <string name="toast_announcement_off">乘客播报已关闭。</string>
+    <string name="toast_announcement_delay_invalid">请输入延迟秒数（5–1800）。</string>
     <string name="toast_copied">已复制 %1$s</string>
     <string name="toast_not_tailscale_link">该链接不是 Tailscale 链接，因此未打开。</string>
     <string name="toast_cannot_open_screen">无法在此设备上打开该页面。</string>

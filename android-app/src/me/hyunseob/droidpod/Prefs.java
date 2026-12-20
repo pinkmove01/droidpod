@@ -54,6 +54,12 @@ final class Prefs {
     public static final String KEY_AUTO_CLICK_PACKAGE = "auto_click_package";
     /** Minimum milliseconds between two auto-clicks. */
     public static final String KEY_AUTO_CLICK_COOLDOWN_MS = "auto_click_cooldown_ms";
+    /** Passenger announcement (auto TTS), off until the owner turns it on. */
+    public static final String KEY_ANNOUNCEMENT_ENABLED = "announcement_enabled";
+    /** Seconds to wait after route guidance starts before announcing. */
+    public static final String KEY_ANNOUNCEMENT_DELAY_SECONDS = "announcement_delay_seconds";
+    /** The announcement text with {dest} and {eta} placeholders. */
+    public static final String KEY_ANNOUNCEMENT_TEMPLATE = "announcement_template";
     /** Whether the app asks GitHub once a day for a newer release, on by default. */
     static final String KEY_UPDATE_CHECKS = "update_checks";
     /** Whether a paired client with control access may start an update, on by default. */
@@ -238,6 +244,41 @@ final class Prefs {
         // Neither the watched words nor the package names go to logcat: counts only.
         Log.i(TAG, "auto_click=" + (enabled ? "on" : "off") + " keywords=" + AutoClick.keywords(cleanText).size()
                 + " filtered=" + !AutoClick.packages(cleanPackages).isEmpty());
+    }
+
+    public static boolean announcementEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ANNOUNCEMENT_ENABLED, false);
+    }
+
+    /** Seconds after guidance starts before the announcement, in range; {@link Announcement#DEFAULT_DELAY_SECONDS} by default. */
+    public static int announcementDelaySeconds(Context ctx) {
+        return Announcement.normalizeDelaySeconds(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_ANNOUNCEMENT_DELAY_SECONDS, Announcement.DEFAULT_DELAY_SECONDS));
+    }
+
+    /** The saved announcement text; {@link Announcement#DEFAULT_TEMPLATE} until the owner saves another. */
+    public static String announcementTemplate(Context ctx) {
+        return Announcement.normalizeTemplate(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_ANNOUNCEMENT_TEMPLATE, Announcement.DEFAULT_TEMPLATE));
+    }
+
+    /** Saves the announcement settings. Only the app's own screen calls this, so no client can turn it on. */
+    static void saveAnnouncement(Context ctx, boolean enabled, int delaySeconds, String template) {
+        int delay = Announcement.normalizeDelaySeconds(delaySeconds);
+        String clean = Announcement.normalizeTemplate(template);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_ANNOUNCEMENT_ENABLED, enabled)
+                .putInt(KEY_ANNOUNCEMENT_DELAY_SECONDS, delay)
+                .putString(KEY_ANNOUNCEMENT_TEMPLATE, clean)
+                .apply();
+        // The template itself stays out of logcat: whether it is the default and the delay are enough.
+        Log.i(TAG, "announcement=" + (enabled ? "on" : "off") + " delay_s=" + delay
+                + " template=" + (Announcement.DEFAULT_TEMPLATE.equals(clean) ? "default" : "custom"));
+        if (!enabled) {
+            PhoneAccessibilityService.cancelAnnouncementNow();
+            AnnouncementPlayer.stop();
+        }
     }
 
     static boolean updateChecksEnabled(Context ctx) {

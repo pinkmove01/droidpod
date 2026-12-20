@@ -115,6 +115,11 @@ final class MainUi {
         boolean autoClickEnabled;
         /** BridgeState.autoClickLastAt in words; empty when there is none. */
         String autoClickLastTime;
+        boolean announcementEnabled;
+        /** BridgeState.announcementScheduledAt in words; empty when none is scheduled. */
+        String announcementScheduledTime;
+        /** BridgeState.announcementLastAt in words; empty when there is none. */
+        String announcementLastTime;
         String appVersion;
         /** Why the owner cannot install an update now: a code of {@link UpdateRules}, or empty. */
         String updateBlocker;
@@ -216,6 +221,10 @@ final class MainUi {
     Tone autoClickBadgeTone;
     String autoClickLine;
     Tone autoClickLineTone;
+    String announcementBadge;
+    Tone announcementBadgeTone;
+    String announcementLine;
+    Tone announcementLineTone;
     boolean showChecks;
     String checksSummary;
     Tone checksTone;
@@ -525,6 +534,7 @@ final class MainUi {
         ui.webhook(in.webhookConfigured, paused, in.webhookTesting, st.webhookLast, st.webhookLastOk, s);
         ui.autoClick(in.autoClickEnabled, st.autoClickLastAt, in.autoClickLastTime,
                 st.autoClickLastKeyword, st.autoClickLastOk, s);
+        ui.announcement(in.announcementEnabled, st, in.announcementScheduledTime, in.announcementLastTime, s);
 
         ui.showChecks = in.checksExpanded || done < 5;
         ui.checksSummary = s.get(ui.showChecks ? UiStrings.Key.CHECKS_SUMMARY_HIDE : UiStrings.Key.CHECKS_SUMMARY_SHOW,
@@ -658,6 +668,35 @@ final class MainUi {
                             : UiStrings.Key.AUTO_CLICK_STATUS_LAST_FAILED, lastTime, kw);
             autoClickLineTone = lastOk ? Tone.GREEN : Tone.AMBER;
         }
+    }
+
+    private void announcement(boolean enabled, BridgeState st, String scheduledTime, String lastTime, UiStrings s) {
+        announcementBadge = s.get(enabled ? UiStrings.Key.ANNOUNCEMENT_BADGE_ON : UiStrings.Key.ANNOUNCEMENT_BADGE_OFF);
+        announcementBadgeTone = enabled ? Tone.GREEN : Tone.DIM;
+        announcementLineTone = Tone.DIM;
+        if (!enabled) {
+            announcementLine = s.get(UiStrings.Key.ANNOUNCEMENT_STATUS_OFF);
+        } else if (st.announcementScheduledAt > 0L && scheduledTime != null && !scheduledTime.isEmpty()) {
+            String summary = announcementSummary(st.announcementScheduledDest, st.announcementScheduledEta, s);
+            announcementLine = s.get(UiStrings.Key.ANNOUNCEMENT_STATUS_SCHEDULED, summary, scheduledTime);
+            announcementLineTone = Tone.GREEN;
+        } else if (st.announcementLastAt > 0L && lastTime != null && !lastTime.isEmpty()) {
+            String summary = announcementSummary(st.announcementLastDest, st.announcementLastEta, s);
+            announcementLine = s.get(UiStrings.Key.ANNOUNCEMENT_STATUS_LAST, lastTime, summary);
+            announcementLineTone = Tone.GREEN;
+        } else {
+            announcementLine = s.get(UiStrings.Key.ANNOUNCEMENT_STATUS_IDLE);
+        }
+    }
+
+    /** "창원역 · 23분", or the default-text label when the fallback announcement was used. */
+    private static String announcementSummary(String dest, String eta, UiStrings s) {
+        String d = dest == null ? "" : dest;
+        String e = eta == null ? "" : eta;
+        if (d.isEmpty() && e.isEmpty()) return s.get(UiStrings.Key.ANNOUNCEMENT_SUMMARY_DEFAULT);
+        if (d.isEmpty()) return e;
+        if (e.isEmpty()) return d;
+        return d + " · " + e;
     }
 
     private static String startErrorDesc(String err, UiStrings s) {

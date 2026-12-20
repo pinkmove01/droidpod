@@ -1,0 +1,177 @@
+package me.hyunseob.droidpod;
+
+import java.util.Arrays;
+import java.util.Collections;
+
+/** The plain-Java rules of the automatic passenger announcement. */
+final class AnnouncementRulesTest {
+    static void run() {
+        targets();
+        delay();
+        template();
+        eta();
+        destination();
+        analyze();
+    }
+
+    private static void targets() {
+        Check.that(Announcement.isTargetPackage(Announcement.KAKAO_NAVI), "Kakao Navi is watched");
+        Check.that(Announcement.isTargetPackage(Announcement.KAKAO_T_DRIVER), "Kakao T Driver is watched");
+        Check.that(!Announcement.isTargetPackage("com.kakao.talk"), "KakaoTalk is not");
+        Check.that(!Announcement.isTargetPackage(""), "an empty package is not");
+        Check.that(!Announcement.isTargetPackage(null), "null is not");
+        Check.eq("com.locnall.KimGiSa", Announcement.KAKAO_NAVI, "the Kakao Navi package name");
+        Check.eq("com.kakao.taxi.driver", Announcement.KAKAO_T_DRIVER, "the Kakao T Driver package name");
+    }
+
+    private static void delay() {
+        Check.eq(90, Announcement.DEFAULT_DELAY_SECONDS, "the default delay is 90 seconds");
+        Check.eq(90, Announcement.normalizeDelaySeconds(0), "zero falls back to the default");
+        Check.eq(90, Announcement.normalizeDelaySeconds(-5), "negative falls back to the default");
+        Check.eq(5, Announcement.normalizeDelaySeconds(1), "too short is raised");
+        Check.eq(1800, Announcement.normalizeDelaySeconds(99999), "too long is lowered");
+        Check.eq(120, Announcement.normalizeDelaySeconds(120), "a value in range is kept");
+
+        Check.eq(90, Announcement.parseDelaySeconds("90"), "a whole number");
+        Check.eq(90, Announcement.parseDelaySeconds(" 90 "), "spaces around it");
+        Check.eq(-1, Announcement.parseDelaySeconds(""), "blank is refused");
+        Check.eq(-1, Announcement.parseDelaySeconds("0"), "below the minimum is refused");
+        Check.eq(-1, Announcement.parseDelaySeconds("1801"), "above the maximum is refused");
+        Check.eq(-1, Announcement.parseDelaySeconds("1분"), "a word is refused");
+        Check.eq(-1, Announcement.parseDelaySeconds("-90"), "a sign is refused");
+    }
+
+    private static void template() {
+        Check.eq(Announcement.DEFAULT_TEMPLATE, Announcement.normalizeTemplate(""), "blank falls back to the default");
+        Check.eq(Announcement.DEFAULT_TEMPLATE, Announcement.normalizeTemplate("   "), "spaces fall back to the default");
+        Check.eq(Announcement.DEFAULT_TEMPLATE, Announcement.normalizeTemplate(null), "null falls back to the default");
+        Check.eq("가 나 다", Announcement.normalizeTemplate("  가\n나\t 다  "), "whitespace is collapsed");
+        Check.that(Announcement.normalizeTemplate("가").length() <= Announcement.MAX_TEMPLATE_LEN, "length stays bounded");
+
+        String full = Announcement.format(Announcement.DEFAULT_TEMPLATE, "창원역", "23분");
+        Check.that(full.contains("목적지는 창원역이며"), "the destination is filled in: " + full);
+        Check.that(full.contains("예상 소요 시간은 약 23분입니다"), "the remaining time is filled in");
+        Check.that(!full.contains("{dest}") && !full.contains("{eta}"), "no placeholder is left");
+        Check.that(full.startsWith("승객님, 안내 말씀드립니다."), "the speech starts with the greeting");
+
+        Check.eq(Announcement.FALLBACK_TEMPLATE, Announcement.format(Announcement.DEFAULT_TEMPLATE, null, "23분"),
+                "a missing destination uses the fallback");
+        Check.eq(Announcement.FALLBACK_TEMPLATE, Announcement.format(Announcement.DEFAULT_TEMPLATE, "창원역", null),
+                "a missing time uses the fallback");
+        Check.eq(Announcement.FALLBACK_TEMPLATE, Announcement.format(Announcement.DEFAULT_TEMPLATE, "", ""),
+                "both missing use the fallback");
+        Check.eq(Announcement.FALLBACK_TEMPLATE, Announcement.format(Announcement.DEFAULT_TEMPLATE, "창원역", "곧"),
+                "a time that is not a time uses the fallback");
+        Check.that(Announcement.FALLBACK_TEMPLATE.length() < full.length(), "the fallback is shorter");
+        Check.that(!Announcement.FALLBACK_TEMPLATE.contains("{dest}"), "the fallback has no placeholders");
+
+        String custom = Announcement.format("곧 {dest} 도착합니다. {eta} 남았습니다.", "창원역", "1시간 5분");
+        Check.eq("곧 창원역 도착합니다. 1시간 5분 남았습니다.", custom, "a custom template is used as written");
+
+        String sample = Announcement.sample(Announcement.DEFAULT_TEMPLATE);
+        Check.that(sample.contains("창원역"), "the test sample names 창원역");
+        Check.that(sample.contains("23분"), "the test sample names 23분");
+    }
+
+    private static void eta() {
+        Check.eq("23분", Announcement.etaFrom("23분"), "minutes");
+        Check.eq("23분", Announcement.etaFrom("약 23분"), "with 약");
+        Check.eq("1시간 5분", Announcement.etaFrom("1시간 5분"), "hours and minutes");
+        Check.eq("2시간", Announcement.etaFrom("2시간"), "whole hours");
+        Check.eq("1시간 5분", Announcement.etaFrom("65분"), "minutes over an hour stay as written");
+
+        Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 시간", "23분")),
+                "a value under the label");
+        Check.eq("1시간 5분", Announcement.extractEta(Arrays.asList("도착 예정 시간", "1시간 5분")),
+                "an hour value under the label");
+        Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 시간 23분")),
+                "a value on the label line");
+        Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 거리 12.3km", "23분")),
+                "a pure value line");
+        Check.eq(null, Announcement.extractEta(Arrays.asList("도착 15:20")), "a clock is not a remaining time");
+        Check.eq(null, Announcement.extractEta(Arrays.asList("손님까지 3분")), "the passenger's pick-up time is not used");
+        Check.eq(null, Announcement.extractEta(Arrays.asList("", "   ")), "nothing to read");
+        Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 시간", "23분", "1시간 5분")),
+                "the labelled value wins over a later line");
+        Check.eq("10분", Announcement.cleanEta(" 약 10분 "), "a stored value is cleaned");
+        Check.eq(null, Announcement.cleanEta("곧"), "a stored value that is not a time is refused");
+    }
+
+    private static void destination() {
+        Check.eq("창원역", Announcement.cleanDestination("창원역"), "a plain name");
+        Check.eq("창원역", Announcement.cleanDestination("  [창원역]  "), "brackets are stripped");
+        Check.eq("창원역", Announcement.cleanDestination("창원역까지"), "까지 is stripped");
+        Check.eq("창원역", Announcement.cleanDestination("• 창원역"), "a bullet is stripped");
+        Check.eq(null, Announcement.cleanDestination("목적지"), "a label alone is not a destination");
+        Check.eq(null, Announcement.cleanDestination("남은 시간"), "a guidance label is not a destination");
+        Check.eq(null, Announcement.cleanDestination("12345"), "digits alone are not a destination");
+        Check.eq(null, Announcement.cleanDestination("목적지까지 안전하게 모시겠습니다"), "a sentence is not a destination");
+        Check.eq(null, Announcement.cleanDestination("손님 위치"), "a pick-up label is not a destination");
+        Check.eq(null, Announcement.cleanDestination(new String(new char[40]).replace('\0', '가')),
+                "a name too long is refused");
+
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("목적지", "창원역")),
+                "a value under the 목적지 label");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("목적지: 창원역")),
+                "a value on the 목적지 label line");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("도착지", "창원역")),
+                "a value under the 도착지 label");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("도착: 창원역")),
+                "the 도착: form");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("창원역까지 안내합니다")),
+                "the …까지 form");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList("창원역으로 안내 시작")),
+                "the …으로 안내 form");
+        Check.eq("마산합포구청", Announcement.extractDestination(Arrays.asList("마산합포구청 방면")),
+                "the … 방면 form");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("손님 위치까지")),
+                "pick-up guidance is never a destination");
+    }
+
+    private static void analyze() {
+        Announcement.Trip navi = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "23분", "남은 거리", "12.3km"));
+        Check.that(navi.guidance, "a navigation screen is guidance");
+        Check.that(!navi.pickup, "not pick-up guidance");
+        Check.eq("창원역", navi.dest, "with the destination read");
+        Check.eq("23분", navi.eta, "and the remaining time read");
+        Check.eq("d:창원역", navi.key(), "keyed by destination");
+
+        Announcement.Trip pickup = Announcement.analyze(Arrays.asList(
+                "손님 위치로 이동", "출발지", "3분"));
+        Check.that(pickup.pickup, "pick-up guidance is marked");
+        Check.that(!pickup.guidance, "and is not announced");
+        Check.eq(null, pickup.dest, "no destination is taken from pick-up guidance");
+        Check.eq(null, pickup.eta, "no time is taken from pick-up guidance");
+
+        Announcement.Trip departure = Announcement.analyze(Arrays.asList(
+                "출발지", "창원시청", "남은 시간", "5분"));
+        Check.that(departure.pickup, "an 출발지 screen is pick-up guidance");
+        Check.that(!departure.guidance, "even when a time is showing");
+
+        Announcement.Trip message = Announcement.analyze(Arrays.asList("카카오내비", "길 안내를 시작합니다"));
+        Check.that(!message.guidance, "a label with no destination or time is not guidance");
+
+        Announcement.Trip destOnly = Announcement.analyze(Arrays.asList("목적지", "창원역"));
+        Check.that(destOnly.guidance, "a 목적지 screen with a name is guidance");
+        Check.eq("창원역", destOnly.dest, "with the destination");
+        Check.eq(null, destOnly.eta, "and no time");
+
+        Announcement.Trip etaOnly = Announcement.analyze(Arrays.asList("남은 시간", "23분", "남은 거리 12.3km"));
+        Check.that(etaOnly.guidance, "remaining time with distance is guidance");
+        Check.eq(null, etaOnly.dest, "with no destination");
+        Check.eq("", etaOnly.key(), "an unknown destination has no destination key");
+
+        Announcement.Trip other = Announcement.analyze(Arrays.asList("목적지", "마산역"));
+        Check.that(!navi.key().equals(other.key()), "another destination is another trip");
+
+        Announcement.Trip empty = Announcement.analyze(Collections.<String>emptyList());
+        Check.that(!empty.guidance && !empty.pickup, "an empty screen is nothing");
+        Check.eq("", empty.key(), "and has no key");
+
+        Announcement.Trip multiline = Announcement.analyze(Arrays.asList("목적지\n창원역\n남은 시간\n1시간 5분"));
+        Check.that(multiline.guidance, "one node holding several lines is read too");
+        Check.eq("창원역", multiline.dest, "destination from a multi-line node");
+        Check.eq("1시간 5분", multiline.eta, "time from a multi-line node");
+    }
+}

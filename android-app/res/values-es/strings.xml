@@ -274,6 +274,9 @@
     <string name="toast_auto_click_off">Clic automático continuo desactivado.</string>
     <string name="toast_auto_click_text_required">Escribe el texto a vigilar.</string>
     <string name="toast_auto_click_package_invalid">Escribe nombres de paquete como com.example.app (o com.example.*).</string>
+    <string name="toast_announcement_saved">Configuración del aviso guardada.</string>
+    <string name="toast_announcement_off">Aviso a pasajeros desactivado.</string>
+    <string name="toast_announcement_delay_invalid">Escribe el retardo en segundos (5–1800).</string>
     <string name="toast_copied">Se copió %1$s</string>
     <string name="toast_not_tailscale_link">Ese enlace no es de Tailscale, así que no se abrió.</string>
     <string name="toast_cannot_open_screen">No se pudo abrir esa pantalla en este dispositivo.</string>
@@ -346,6 +349,26 @@
     <string name="auto_click_status_idle">Activado. Todavía no se ha pulsado nada.</string>
     <string name="auto_click_status_last">Último clic automático: %1$s · \'%2$s\'</string>
     <string name="auto_click_status_last_failed">El último clic automático no se aplicó: %1$s · \'%2$s\'</string>
+
+    <!-- Settings: Aviso a pasajeros (TTS automático) -->
+    <string name="settings_announcement_title">Aviso a pasajeros (TTS automático)</string>
+    <string name="settings_announcement_desc">Cuando empieza la guía de ruta a un destino en Kakao Navi o Kakao T Driver, reproduce un tintineo y lee el aviso tras el retardo indicado.</string>
+    <string name="settings_announcement_switch_title">Aviso a pasajeros</string>
+    <string name="settings_announcement_switch_desc">Vigila Kakao Navi (com.locnall.KimGiSa) y Kakao T Driver (com.kakao.taxi.driver) mientras el servicio de accesibilidad está activo. La guía para recoger a un pasajero se ignora.</string>
+    <string name="settings_announcement_delay_label">Retardo tras iniciar la guía (segundos)</string>
+    <string name="settings_announcement_delay_hint">90</string>
+    <string name="settings_announcement_delay_desc">Espera estos segundos tras iniciar la guía de ruta antes de avisar. Por defecto 90 segundos (1 min 30 s); de 5 a 1800.</string>
+    <string name="settings_announcement_template_label">Texto del aviso</string>
+    <string name="settings_announcement_template_hint">Aviso a pasajeros…</string>
+    <string name="settings_announcement_template_desc">{dest} se sustituye por el destino y {eta} por el tiempo restante. Si alguno no se puede leer, se reproduce un aviso predeterminado sin ellos.</string>
+    <string name="action_test_play">Probar reproducción</string>
+    <string name="announcement_badge_off">Desactivado</string>
+    <string name="announcement_badge_on">Activado</string>
+    <string name="announcement_status_off">Desactivado. Activa Aviso a pasajeros para que se lea al iniciar la guía de ruta.</string>
+    <string name="announcement_status_idle">En espera. La guía de ruta en Kakao Navi o Kakao T Driver activará el aviso.</string>
+    <string name="announcement_status_scheduled">Aviso programado: %1$s · %2$s</string>
+    <string name="announcement_status_last">Último aviso: %1$s · %2$s</string>
+    <string name="announcement_summary_default">Texto predeterminado</string>
 
     <string name="settings_scripts_title">Scripts</string>
     <string name="settings_scripts_desc">Los clientes de IA pueden ejecutar JavaScript en el teléfono en una sola llamada y guardar scripts para volver a ejecutarlos. La política decide qué necesita tu aprobación; cada solicitud que debes aprobar se abre mediante un enlace que te da el cliente.</string>

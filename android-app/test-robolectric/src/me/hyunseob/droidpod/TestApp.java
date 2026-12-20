@@ -79,6 +79,12 @@ final class TestApp {
             e.autoClickLastAt = 0L;
             e.autoClickLastKeyword = "";
             e.autoClickLastOk = true;
+            e.announcementLastAt = 0L;
+            e.announcementLastDest = "";
+            e.announcementLastEta = "";
+            e.announcementScheduledAt = 0L;
+            e.announcementScheduledDest = "";
+            e.announcementScheduledEta = "";
             e.updateLatest = "";
             e.updateCheckedAt = 0L;
             e.updateChecking = false;
@@ -94,6 +100,7 @@ final class TestApp {
         // No test may reach GitHub.
         ReflectionHelpers.setStaticField(Updater.class, "net", new FakeReleases());
         LegacyScreenCapture.setBackendForTest(null);
+        AnnouncementPlayer.setEngineForTest(null);
         ReflectionHelpers.setStaticField(BridgeService.class, "lastAlertKey", "");
         ReflectionHelpers.setStaticField(BridgeService.class, "instance", null);
         ReflectionHelpers.setStaticField(ControlClient.class, "webhookLastAt", -1L);

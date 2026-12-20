@@ -136,6 +136,31 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile long lastAutoClickScanAt;
     private volatile long lastAutoClickAt;
 
+    // ---- Passenger announcement (auto TTS). Off unless the owner turns it on in Settings.
+    private static final String ANNOUNCE_TAG = "DroidPod";
+    /** Events are coalesced and scans spaced out, like the auto-click watcher. */
+    private static final long ANNOUNCE_DEBOUNCE_MS = 120L;
+    private static final long ANNOUNCE_MIN_INTERVAL_MS = 400L;
+    /** How long one screen read may take and how many nodes it may look at. */
+    private static final long ANNOUNCE_SCAN_BUDGET_MS = 160L;
+    private static final int ANNOUNCE_MAX_NODES = 600;
+    /** While a schedule is pending, how often the guidance screen is looked at again. */
+    private static final long ANNOUNCE_RECHECK_MS = 3000L;
+    /** How long the guidance screen must stay gone before a pending announcement is cancelled. */
+    private static final long ANNOUNCE_END_GRACE_MS = 2500L;
+    private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
+    private final Runnable announcementScan = this::runAnnouncementScan;
+    private final Runnable announcementFire = this::fireAnnouncement;
+    private volatile Handler announcementMain;
+    private volatile long lastAnnouncementScanAt;
+    private volatile long guidanceMissSince;
+    private volatile String announcementTripKey = "";
+    private volatile boolean announcementScheduled;
+    private volatile boolean announcementDone;
+    private volatile String announcementPendingText = "";
+    private volatile String announcementPendingDest = "";
+    private volatile String announcementPendingEta = "";
+
     // ---------------------------------------------------------------- lifecycle
 
     @Override
@@ -175,6 +200,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
         if (Prefs.autoClickEnabled(this) && isAutoClickEvent(type)) {
             scheduleAutoClickScan(event);
+        }
+        if (Prefs.announcementEnabled(this) && isAutoClickEvent(type)) {
+            scheduleAnnouncementScan(event);
         }
     }
 
@@ -361,6 +389,241 @@ public class PhoneAccessibilityService extends AccessibilityService {
         Log.i(AUTO_CLICK_TAG, "auto_click clicked=" + (ok ? 1 : 0));
     }
 
+    // ---------------------------------------------------------------- passenger announcement
+
+    /**
+     * Queues one look at a navigation app's screen after a short quiet period.
+     * Only events from the two watched apps wake it.
+     */
+    private void scheduleAnnouncementScan(AccessibilityEvent event) {
+        String pkg = event.getPackageName() == null ? "" : event.getPackageName().toString();
+        if (!Announcement.isTargetPackage(pkg)) return;
+        long t = now();
+        long wait = ANNOUNCE_DEBOUNCE_MS;
+        long since = t - lastAnnouncementScanAt;
+        if (since >= 0L && since < ANNOUNCE_MIN_INTERVAL_MS) {
+            wait = Math.max(wait, ANNOUNCE_MIN_INTERVAL_MS - since);
+        }
+        postAnnouncementScan(wait);
+    }
+
+    /** Queues the one next scan; a newer request (an event, a shorter recheck) replaces an older one. */
+    private void postAnnouncementScan(long waitMs) {
+        Handler h = announcementMainHandler();
+        if (h == null) return;
+        announcementScanScheduled.set(true);
+        h.removeCallbacks(announcementScan);
+        h.postDelayed(announcementScan, Math.max(0L, waitMs));
+    }
+
+    private Handler announcementMainHandler() {
+        Handler h = announcementMain;
+        if (h != null) return h;
+        synchronized (this) {
+            if (announcementMain == null) {
+                try {
+                    announcementMain = new Handler(Looper.getMainLooper());
+                } catch (RuntimeException e) {
+                    return null;
+                }
+            }
+            return announcementMain;
+        }
+    }
+
+    /**
+     * One pass of the announcer: read the navigation app that is in front and,
+     * when it is giving route guidance to a destination, schedule the
+     * announcement after the configured delay. Guidance toward the passenger's
+     * pick-up point is ignored, and the same trip is announced only once.
+     *
+     * <p>Like every screen-reading path this goes through sensitiveOnScreen
+     * first and skips protected nodes, so a protected app is never read.
+     */
+    void runAnnouncementScan() {
+        announcementScanScheduled.set(false);
+        long t = now();
+        lastAnnouncementScanAt = t;
+        if (!Prefs.announcementEnabled(this)) {
+            endAnnouncementTrip();
+            return;
+        }
+        if (!isScreenOn()) return;
+        List<AccessibilityWindowInfo> ws = windowsSafe();
+        if (sensitiveOnScreen(ws) != null) return;
+        AccessibilityWindowInfo win = activeAppWindow(ws);
+        String pkg = win == null ? null : windowPackage(win);
+        if (win == null || !Announcement.isTargetPackage(pkg)) {
+            // Another app is in front; guidance may still be running, so nothing is decided here.
+            return;
+        }
+        AccessibilityNodeInfo root = win.getRoot();
+        if (root == null) return;
+        Announcement.Trip trip = Announcement.analyze(collectAnnouncementTexts(root));
+        if (!trip.guidance || trip.pickup) {
+            onGuidanceMissing(t);
+            return;
+        }
+        guidanceMissSince = 0L;
+        String key = trip.key();
+        if (key.isEmpty()) key = "session:" + pkg;
+        if (!key.equals(announcementTripKey)) {
+            cancelAnnouncementRun();
+            announcementTripKey = key;
+            announcementDone = false;
+        }
+        if (!announcementScheduled && !announcementDone) {
+            scheduleAnnouncement(trip);
+        }
+        if (announcementScheduled) postAnnouncementScan(ANNOUNCE_RECHECK_MS);
+    }
+
+    /** The topmost app window, preferring the active then the focused one. */
+    private static AccessibilityWindowInfo activeAppWindow(List<AccessibilityWindowInfo> ws) {
+        for (int pass = 0; pass < 3; pass++) {
+            for (AccessibilityWindowInfo w : ws) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (pass == 0 && !w.isActive()) continue;
+                if (pass == 1 && !w.isFocused()) continue;
+                return w;
+            }
+        }
+        return null;
+    }
+
+    /** Every visible text and description in the window, bounded and with guarded content left out. */
+    private List<String> collectAnnouncementTexts(AccessibilityNodeInfo root) {
+        List<String> out = new ArrayList<>();
+        if (root == null || isProtectedNode(root)) return out;
+        long deadline = now() + ANNOUNCE_SCAN_BUDGET_MS;
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        queue.add(root);
+        int visited = 0;
+        int queued = 1;
+        while (!queue.isEmpty()) {
+            if (visited >= ANNOUNCE_MAX_NODES || now() > deadline) break;
+            AccessibilityNodeInfo n = queue.poll();
+            CharSequence pn = n.getPackageName();
+            if (pn != null) {
+                String p = pn.toString();
+                if (BridgeService.PACKAGE.equals(p) || SYSTEM_UI.equals(p)) continue;
+            }
+            if (isProtectedNode(n)) continue;
+            if (n.isVisibleToUser()) {
+                visited++;
+                String text = str(realText(n));
+                String desc = str(n.getContentDescription());
+                if (!text.isEmpty() && !isProtectedText(n, text)) out.add(text);
+                if (!desc.isEmpty() && !isProtectedText(n, desc)) out.add(desc);
+            }
+            int cc = n.getChildCount();
+            if (cc == 0) continue;
+            for (int i = 0; i < cc; i++) {
+                if (queued >= ANNOUNCE_MAX_NODES || now() > deadline) break;
+                AccessibilityNodeInfo c = n.getChild(i);
+                if (c == null) continue;
+                if (!c.isVisibleToUser() && !Visibility.opens(n, c)) continue;
+                queued++;
+                queue.add(c);
+            }
+        }
+        return out;
+    }
+
+    /** A scan of the navigation app that shows no destination guidance. */
+    private void onGuidanceMissing(long t) {
+        if (announcementTripKey.isEmpty() && !announcementScheduled && !announcementDone) return;
+        if (guidanceMissSince == 0L) guidanceMissSince = t;
+        long missedFor = t - guidanceMissSince;
+        if (missedFor >= ANNOUNCE_END_GRACE_MS) {
+            endAnnouncementTrip();
+            return;
+        }
+        postAnnouncementScan(Math.min(ANNOUNCE_RECHECK_MS, ANNOUNCE_END_GRACE_MS - missedFor + 50L));
+    }
+
+    private void scheduleAnnouncement(Announcement.Trip trip) {
+        String template = Prefs.announcementTemplate(this);
+        String text = Announcement.format(template, trip.dest, trip.eta);
+        long delayMs = Prefs.announcementDelaySeconds(this) * 1000L;
+        announcementScheduled = true;
+        announcementPendingText = text;
+        announcementPendingDest = trip.dest == null ? "" : trip.dest;
+        announcementPendingEta = trip.eta == null ? "" : trip.eta;
+        long dueWall = System.currentTimeMillis() + delayMs;
+        BridgeState.update(bs -> {
+            bs.announcementScheduledAt = dueWall;
+            bs.announcementScheduledDest = announcementPendingDest;
+            bs.announcementScheduledEta = announcementPendingEta;
+        });
+        Handler h = announcementMainHandler();
+        if (h != null) h.postDelayed(announcementFire, delayMs);
+        // The destination and time stay out of logcat: the delay is enough.
+        Log.i(ANNOUNCE_TAG, "announcement scheduled delay_s=" + (delayMs / 1000L));
+    }
+
+    private void fireAnnouncement() {
+        if (!announcementScheduled) return;
+        if (!Prefs.announcementEnabled(this)) {
+            endAnnouncementTrip();
+            return;
+        }
+        announcementScheduled = false;
+        announcementDone = true;
+        final String text = announcementPendingText;
+        final String dest = announcementPendingDest;
+        final String eta = announcementPendingEta;
+        announcementPendingText = "";
+        announcementPendingDest = "";
+        announcementPendingEta = "";
+        long nowWall = System.currentTimeMillis();
+        BridgeState.update(bs -> {
+            bs.announcementScheduledAt = 0L;
+            bs.announcementScheduledDest = "";
+            bs.announcementScheduledEta = "";
+            bs.announcementLastAt = nowWall;
+            bs.announcementLastDest = dest;
+            bs.announcementLastEta = eta;
+        });
+        Log.i(ANNOUNCE_TAG, "announcement playing");
+        AnnouncementPlayer.play(getApplicationContext(), text, null);
+    }
+
+    /** Stops the pending timer and clears the scheduled line; the trip stays marked until guidance ends. */
+    private void cancelAnnouncementRun() {
+        Handler h = announcementMain;
+        if (h != null) {
+            h.removeCallbacks(announcementFire);
+            h.removeCallbacks(announcementScan);
+        }
+        announcementScanScheduled.set(false);
+        announcementScheduled = false;
+        announcementPendingText = "";
+        announcementPendingDest = "";
+        announcementPendingEta = "";
+        if (BridgeState.get().announcementScheduledAt != 0L) {
+            BridgeState.update(bs -> {
+                bs.announcementScheduledAt = 0L;
+                bs.announcementScheduledDest = "";
+                bs.announcementScheduledEta = "";
+            });
+        }
+    }
+
+    /** Guidance is over: a later trip, even to the same place, is announced again. */
+    private void endAnnouncementTrip() {
+        cancelAnnouncementRun();
+        announcementTripKey = "";
+        announcementDone = false;
+        guidanceMissSince = 0L;
+    }
+
+    /** The owner turned the switch off: drop whatever was scheduled and stop a playing announcement. */
+    static void cancelAnnouncementNow() {
+        PhoneAccessibilityService ax = instance;
+        if (ax != null) ax.endAnnouncementTrip();
+    }
+
     private static boolean isStructuralContentChange(int type, AccessibilityEvent event) {
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || Build.VERSION.SDK_INT < 28) return false;
         int changes = event.getContentChangeTypes();
@@ -379,6 +642,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
         Handler h = autoClickMain;
         if (h != null) h.removeCallbacks(autoClickScan);
         autoClickScheduled.set(false);
+        Handler ah = announcementMain;
+        if (ah != null) {
+            ah.removeCallbacks(announcementScan);
+            ah.removeCallbacks(announcementFire);
+        }
+        announcementScanScheduled.set(false);
+        announcementScheduled = false;
         currentEditor = null;
         clearScreenshots();
         if (instance == this) instance = null;

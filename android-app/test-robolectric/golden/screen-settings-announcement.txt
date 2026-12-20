@@ -1,0 +1,258 @@
+> open the app
+  starts service: .BridgeService
+> tap "Settings"
+== Settings, announcement off
+ScrollView
+  LinearLayout pad=20,16,20,32
+    LinearLayout
+      LinearLayout
+        Image
+        Text "DroidPod" color=#FFF1F3F5 size=20
+        LinearLayout bg=#FF1E2227 stroke=#FF2A3038/1 pad=3,3,3,3
+          Text "Home" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=14,8,14,8 tappable
+          Text "Settings" color=#FFFFFFFF size=13 highlighted bg=#FF2D333B pad=14,8,14,8 tappable
+      LinearLayout top=18
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18
+          Text "Network" color=#FFF1F3F5 size=16
+          LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=12
+            Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
+            Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
+          Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+          View bg=#FF2A3038 top=16
+          Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
+          LinearLayout top=8
+            Field "droidpod" hint="" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0
+            Button "Save & Restart" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Tailscale node" color=#FFF1F3F5 size=14
+              Text "Clears local Tailscale sign-in state and cached certificates to recover from login errors. Permissions, paired clients, saved scripts and recent activity stay saved." color=#FF9AA4B0 size=12 top=2
+            Button "Reset" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            LinearLayout
+              Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
+              Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Notification webhook" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Pushes each new notification as JSON to a public or tailnet endpoint." color=#FF9AA4B0 size=12 top=4
+          Text "Webhook URL" color=#FF9AA4B0 size=13 top=14
+          Field "" hint="https://example.com/hook" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Signing secret (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="Signs each delivery with HMAC-SHA256" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Apps filter (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.whatsapp, com.kakao.talk" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Leave blank to send every app allowed by Sensitive App Guard." color=#FF9AA4B0 size=12 top=6
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Auto-click" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Presses a button as soon as the text you set appears on screen. DroidPod's own screen, the system UI and apps protected by Sensitive App Guard are never touched." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Continuous auto-click" color=#FFF1F3F5 size=14
+              Text "Keeps watching while the accessibility service is on. Does nothing while the screen is off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Continuous auto-click"
+          View bg=#FF2A3038 top=16
+          Text "Text to watch for" color=#FF9AA4B0 size=13 top=14
+          Field "수락" hint="e.g. Accept" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Presses a button whose text or description is exactly this. Separate several words with commas." color=#FF9AA4B0 size=12 top=6
+          Text "Target app packages (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.example.app" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Empty means any app except DroidPod, the system UI and protected apps. Separate with commas; end an entry with .* to include sub-packages." color=#FF9AA4B0 size=12 top=6
+          Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=14 tappable
+          Text "Off. Turn on Continuous auto-click to press the text as soon as it appears." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Passenger announcement (auto TTS)" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "When route guidance to a destination starts in Kakao Navi or Kakao T Driver, plays a chime and reads the announcement below after the delay." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Passenger announcement" color=#FFF1F3F5 size=14
+              Text "Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
+          View bg=#FF2A3038 top=16
+          Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
+          Field "90" hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "After route guidance starts, waits this many seconds before announcing. Default 90 seconds (1 min 30 sec); 5 to 1800." color=#FF9AA4B0 size=12 top=6
+          Text "Announcement text" color=#FF9AA4B0 size=13 top=12
+          Field "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다." hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
+          Text "{dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played." color=#FF9AA4B0 size=12 top=6
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Turn on Passenger announcement to speak it after route guidance starts." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Scripts" color=#FFF1F3F5 size=16
+            Text "" color=#FF56D364 size=12
+          Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=10
+            LinearLayout
+              Text "Policy" color=#FFF1F3F5 size=14
+              Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
+            Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
+          Text "" color=#FF8B96A3 size=12 top=2
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Updates" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "DroidPod version" color=#FFF1F3F5 size=14
+              Text "This phone has <version>. No check yet." color=#FF9AA4B0 size=12 top=2
+            Button "Check now" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Look for new versions" color=#FFF1F3F5 size=14
+              Text "Asks GitHub once a day which release is the latest. GitHub sees this phone's IP address and nothing else about it." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Look for new versions"
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
+              Text "An agent that may control the phone hears about a new version and can install it. It always gets the latest official release and cannot pick another file." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Let agents update DroidPod"
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout tappable
+            Text "System checks" color=#FFF1F3F5 size=16
+            Text "3/5 ready · Hide" color=#FFF0B072 size=13
+          LinearLayout
+            LinearLayout bg=#FF292014 stroke=#FF543D1D/1 pad=14,12,14,14 top=12
+              Text "Allow restricted settings first (Android 13+)" color=#FFF0B072 size=14
+              Text "Android blocks Accessibility and Notification access for sideloaded apps. Open App info → top-right ⋮ menu → Allow restricted settings. If missing, try switching Accessibility on once and return." color=#FFF1F3F5 size=12 top=4
+              Button "Open App Info" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Notifications" color=#FF9AA4B0 size=14
+            LinearLayout bg=#FF1C2026 stroke=#FF353D47/1 pad=16,14,16,16 top=10
+              LinearLayout
+                Text "" color=#B3FFFFFF size=11 bg=#00000000 stroke=#FF3FB950/2
+                Text "Accessibility service" color=#FFF1F3F5 size=14
+              Text "Turn on DroidPod Accessibility to read and operate the screen." color=#FF9AA4B0 size=13 top=8
+              Button "Open Settings" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=20,0,20,0 top=12 tappable
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Notification access" color=#FF9AA4B0 size=14
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Battery optimization" color=#FF9AA4B0 size=14
+            LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=16,14,16,16 top=10
+              LinearLayout
+                Text "" color=#B3FFFFFF size=11 bg=#00000000 stroke=#FF56D364/2
+                Text "Tailscale & Funnel" color=#FFF1F3F5 size=14
+              LinearLayout top=10
+                LinearLayout
+                  Spinner tint=#FF56D364
+                  Text "Connecting to Tailscale…" color=#FF9AA4B0 size=13
+        Text "DroidPod v<version> · OAuth 2.0 (PKCE S256) · Standalone tsnet" color=#FF8B96A3 size=12 top=20
+> tap "Passenger announcement"
+  pref announcement_delay_seconds: null -> 90
+  pref announcement_enabled: null -> true
+  pref announcement_template: null -> 승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다.
+== turning it on works with the default delay and text (changes)
+              Text "Passenger announcement (auto TTS)" color=#FFF1F3F5 size=16
+-             Text "Off" color=#FF9AA4B0 size=12
++             Text "On" color=#FF56D364 size=12
+  ...
+                Text "Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
++             Switch "" color=#FFFFFFFF size=14 on desc="Passenger announcement"
+  ...
+              Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Off. Turn on Passenger announcement to speak it after route guidance starts." color=#FF9AA4B0 size=12 top=10
++           Text "Waiting. Route guidance in Kakao Navi or Kakao T Driver will trigger the announcement." color=#FF9AA4B0 size=12 top=10
+> type " 3 " into field 7 ("90")
+> tap "Save" (3 of 3)
+  toast: "Enter the delay in seconds (5–1800)."
+== a delay below the minimum is refused (changes)
+            Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
+-           Field "90" hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
++           Field " 3 " hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+> type " 120 " into field 7 ("90")
+> type "  {dest}까지 {eta} 걸려요  " into field 8 ("Passenger announcement…")
+> tap "Save" (3 of 3)
+  pref announcement_delay_seconds: 90 -> 120
+  pref announcement_template: 승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다. -> {dest}까지 {eta} 걸려요
+  toast: "Announcement settings saved."
+== the delay and text are cleaned and saved (changes)
+            Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
+-           Field " 3 " hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
++           Field "120" hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+  ...
+            Text "Announcement text" color=#FF9AA4B0 size=13 top=12
+-           Field "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다." hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
++           Field "{dest}까지 {eta} 걸려요" hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
+> tap "Test Play"
+== the test button plays the sample announcement (changes)
+(nothing changed)
+> state: route guidance starts
+  state announcementScheduledAt: 0 -> 1765500120000
+  state announcementScheduledDest: "" -> "창원역"
+  state announcementScheduledEta: "" -> "23분"
+== scheduled (changes)
+              Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Waiting. Route guidance in Kakao Navi or Kakao T Driver will trigger the announcement." color=#FF9AA4B0 size=12 top=10
++           Text "Announcement scheduled: 창원역 · 23분 · Dec 12, 00:42" color=#FF56D364 size=12 top=10
+> state: the announcement played
+  state announcementLastAt: 0 -> 1765500180000
+  state announcementLastDest: "" -> "마산역"
+  state announcementLastEta: "" -> "1시간 5분"
+  state announcementScheduledAt: 1765500120000 -> 0
+  state announcementScheduledDest: "창원역" -> ""
+  state announcementScheduledEta: "23분" -> ""
+== the last announcement (changes)
+              Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Announcement scheduled: 창원역 · 23분 · Dec 12, 00:42" color=#FF56D364 size=12 top=10
++           Text "Last announcement: Dec 12, 00:43 · 마산역 · 1시간 5분" color=#FF56D364 size=12 top=10
+> state: the fallback announcement played
+  state announcementLastAt: 1765500180000 -> 1765500240000
+  state announcementLastDest: "마산역" -> ""
+  state announcementLastEta: "1시간 5분" -> ""
+== the fallback announcement names no destination (changes)
+              Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Last announcement: Dec 12, 00:43 · 마산역 · 1시간 5분" color=#FF56D364 size=12 top=10
++           Text "Last announcement: Dec 12, 00:44 · Default text" color=#FF56D364 size=12 top=10
+> type "https://hooks.example.com/droidpod" into field 2 ("https://example.com/hook")
+> tap "Save" (1 of 3)
+  pref webhook_packages: null -> 
+  pref webhook_secret: null -> 
+  pref webhook_url: null -> https://hooks.example.com/droidpod
+  toast: "Webhook saved."
+> tap "Passenger announcement"
+  pref announcement_enabled: true -> false
+== turning it off (changes)
+              Text "Notification webhook" color=#FFF1F3F5 size=16
+-             Text "Off" color=#FF9AA4B0 size=12
++             Text "On" color=#FF56D364 size=12
+  ...
+            Text "Webhook URL" color=#FF9AA4B0 size=13 top=14
+-           Field "" hint="https://example.com/hook" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
++           Field "https://hooks.example.com/droidpod" hint="https://example.com/hook" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+  ...
+              Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
++           Text "Active. No notifications sent yet." color=#FF9AA4B0 size=12 top=10
+  ...
+              Text "Passenger announcement (auto TTS)" color=#FFF1F3F5 size=16
+-             Text "On" color=#FF56D364 size=12
++             Text "Off" color=#FF9AA4B0 size=12
+  ...
+                Text "Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Passenger announcement"
++             Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
+  ...
+              Button "Test Play" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-           Text "Last announcement: Dec 12, 00:44 · Default text" color=#FF56D364 size=12 top=10
++           Text "Off. Turn on Passenger announcement to speak it after route guidance starts." color=#FF9AA4B0 size=12 top=10

@@ -115,6 +115,16 @@ final class BridgeState {
     final String autoClickLastKeyword;
     /** Whether the app accepted the click; false when ACTION_CLICK was refused. */
     final boolean autoClickLastOk;
+    /** Unix milliseconds of the last passenger announcement spoken, or 0 when there is none. */
+    final long announcementLastAt;
+    /** The destination that announcement named, or empty for the fallback text. */
+    final String announcementLastDest;
+    /** The remaining time that announcement named, or empty for the fallback text. */
+    final String announcementLastEta;
+    /** Unix milliseconds when the pending announcement will play, or 0 while none is scheduled. */
+    final long announcementScheduledAt;
+    final String announcementScheduledDest;
+    final String announcementScheduledEta;
     /** Legacy (SDK<30) MediaProjection screenshot consent is granted and usable. */
     final boolean legacyScreenshotReady;
     /** Legacy consent dialog is showing; remote tree/input is refused meanwhile. */
@@ -176,6 +186,12 @@ final class BridgeState {
         autoClickLastAt = e.autoClickLastAt;
         autoClickLastKeyword = e.autoClickLastKeyword == null ? "" : e.autoClickLastKeyword;
         autoClickLastOk = e.autoClickLastOk;
+        announcementLastAt = e.announcementLastAt;
+        announcementLastDest = e.announcementLastDest == null ? "" : e.announcementLastDest;
+        announcementLastEta = e.announcementLastEta == null ? "" : e.announcementLastEta;
+        announcementScheduledAt = e.announcementScheduledAt;
+        announcementScheduledDest = e.announcementScheduledDest == null ? "" : e.announcementScheduledDest;
+        announcementScheduledEta = e.announcementScheduledEta == null ? "" : e.announcementScheduledEta;
         legacyScreenshotReady = e.legacyScreenshotReady;
         legacyConsentPending = e.legacyConsentPending;
         scriptPolicy = e.scriptPolicy;
@@ -225,6 +241,12 @@ final class BridgeState {
         long autoClickLastAt = 0L;
         String autoClickLastKeyword = "";
         boolean autoClickLastOk = true;
+        long announcementLastAt = 0L;
+        String announcementLastDest = "";
+        String announcementLastEta = "";
+        long announcementScheduledAt = 0L;
+        String announcementScheduledDest = "";
+        String announcementScheduledEta = "";
         boolean legacyScreenshotReady = false;
         boolean legacyConsentPending = false;
         String scriptPolicy = "";
@@ -275,6 +297,12 @@ final class BridgeState {
             autoClickLastAt = s.autoClickLastAt;
             autoClickLastKeyword = s.autoClickLastKeyword;
             autoClickLastOk = s.autoClickLastOk;
+            announcementLastAt = s.announcementLastAt;
+            announcementLastDest = s.announcementLastDest;
+            announcementLastEta = s.announcementLastEta;
+            announcementScheduledAt = s.announcementScheduledAt;
+            announcementScheduledDest = s.announcementScheduledDest;
+            announcementScheduledEta = s.announcementScheduledEta;
             legacyScreenshotReady = s.legacyScreenshotReady;
             legacyConsentPending = s.legacyConsentPending;
             scriptPolicy = s.scriptPolicy;

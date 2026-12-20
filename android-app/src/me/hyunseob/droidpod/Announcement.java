@@ -1,0 +1,446 @@
+package me.hyunseob.droidpod;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The plain-Java rules of the automatic passenger announcement: which apps
+ * count as route guidance, how the destination and remaining time are read
+ * off their screens, and how the spoken text is put together.
+ *
+ * <p>Nothing here touches Android, so the JVM tests cover it directly. The
+ * screen walking, the timer and the speech are in
+ * {@link PhoneAccessibilityService} and {@link AnnouncementPlayer}.
+ */
+final class Announcement {
+    private Announcement() {
+    }
+
+    /** 카카오 T 택시 기사용. */
+    static final String KAKAO_T_DRIVER = "com.kakao.taxi.driver";
+    /** 카카오내비. */
+    static final String KAKAO_NAVI = "com.locnall.KimGiSa";
+    private static final List<String> TARGET_PACKAGES =
+            Collections.unmodifiableList(Arrays.asList(KAKAO_T_DRIVER, KAKAO_NAVI));
+
+    static final String PLACEHOLDER_DEST = "{dest}";
+    static final String PLACEHOLDER_ETA = "{eta}";
+
+    static final String DEFAULT_TEMPLATE =
+            "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. "
+                    + "고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. "
+                    + "차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. "
+                    + "목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다.";
+    static final String FALLBACK_TEMPLATE =
+            "승객님, 안내 말씀드립니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. "
+                    + "차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. "
+                    + "목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다.";
+    /** What the test play button puts in the placeholders. */
+    static final String TEST_DEST = "창원역";
+    static final String TEST_ETA = "23분";
+
+    static final int DEFAULT_DELAY_SECONDS = 90;
+    static final int MIN_DELAY_SECONDS = 5;
+    static final int MAX_DELAY_SECONDS = 1800;
+    static final int MAX_TEMPLATE_LEN = 1000;
+    static final int MAX_DEST_LEN = 30;
+    static final int MAX_ETA_HOURS = 48;
+
+    /** Words that mark guidance toward the passenger's pick-up point, not the destination. */
+    private static final String[] PICKUP_WORDS = {
+        "손님 위치", "손님위치", "승객 위치", "승객위치", "손님 계신", "손님계신", "손님까지",
+        "출발지", "출발 위치", "출발위치", "픽업", "호출 위치", "호출위치",
+        "탑승 위치", "탑승위치", "승차 위치", "승차위치", "태우러"
+    };
+
+    /** Labels a turn-by-turn route screen shows once guidance to the destination has started. */
+    private static final String[] GUIDANCE_WORDS = {
+        "남은 시간", "남은시간", "남은 거리", "남은거리", "도착 예정", "도착예정",
+        "도착 시간", "도착시간", "안내 시작", "안내시작", "경로 안내", "경로안내",
+        "길 안내", "길안내", "목적지", "도착지", "예상 소요", "예상소요"
+    };
+
+    /** Labels right before the remaining time. */
+    private static final String[] ETA_LABELS = {
+        "남은 시간", "남은시간", "도착 예정", "도착예정", "도착 시간", "도착시간",
+        "예상 소요", "예상소요", "남은 소요", "남은소요"
+    };
+
+    private static final Pattern ETA_HOUR_MIN = Pattern.compile("(\\d{1,2})\\s*시간(?:\\s*(\\d{1,2})\\s*분)?");
+    private static final Pattern ETA_MIN = Pattern.compile("(\\d{1,3})\\s*분");
+    private static final Pattern PURE_ETA = Pattern.compile(
+            "^\\s*(?:약\\s*)?(?:\\d{1,2}\\s*시간(?:\\s*\\d{1,2}\\s*분)?|\\d{1,3}\\s*분)\\s*$");
+    private static final Pattern DISTANCE = Pattern.compile(
+            "\\d+(?:\\.\\d+)?\\s*(?:km|KM|Km|킬로미터|킬로|m|미터)(?![A-Za-z가-힣])");
+    private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}");
+    private static final Pattern DEST_LABEL = Pattern.compile(
+            "^(?:목적지|도착\\s*지)\\s*[:：\\-]?\\s*(.*)$");
+    private static final Pattern ARRIVAL_LABEL = Pattern.compile("^도착\\s*[:：\\-]\\s*(.+)$");
+    private static final Pattern UNTIL_PATTERN = Pattern.compile("^(.+?)\\s*까지(?:\\s|$|[.,!?~])");
+    private static final Pattern TOWARD_PATTERN = Pattern.compile(
+            "^(.+?)(?:으로|로)\\s*(?:이동|안내|출발|가는|가요|가기|향합니다|향해)");
+    private static final Pattern DIRECTION_PATTERN = Pattern.compile("^(.+?)\\s*방면");
+
+    private static final Set<String> GENERIC = new HashSet<>(Arrays.asList(
+            "목적지", "도착지", "도착", "도착 예정", "도착예정", "도착 예정 시간", "출발지", "출발",
+            "손님", "손님 위치", "현재 위치", "위치", "안내", "안내 시작", "경로", "경로 안내",
+            "길 안내", "남은 시간", "남은 거리", "예상 소요 시간", "시간", "거리", "운행 중",
+            "도착지 정보", "목적지 정보", "지도", "상세", "전체 경로",
+            "카카오내비", "카카오 T", "카카오T", "카카오맵", "티맵"));
+
+    private static final String[] SENTENCE_ENDINGS = {
+        "니다.", "니다", "세요", "습니다", "합니다", "이다", "있다", "한다"
+    };
+
+    static boolean isTargetPackage(String pkg) {
+        if (pkg == null) return false;
+        for (String p : TARGET_PACKAGES) {
+            if (p.equals(pkg)) return true;
+        }
+        return false;
+    }
+
+    /** NFC, non-breaking spaces made ordinary, outer whitespace trimmed. */
+    static String clean(String s) {
+        if (s == null) return "";
+        String n = Normalizer.normalize(s, Normalizer.Form.NFC);
+        return n.replace('\u00a0', ' ').trim();
+    }
+
+    /** The template as it is kept: cleaned, blank falls back to the default, length capped. */
+    static String normalizeTemplate(String raw) {
+        String t = clean(raw);
+        if (t.isEmpty()) return DEFAULT_TEMPLATE;
+        t = t.replaceAll("\\s+", " ").trim();
+        if (t.length() > MAX_TEMPLATE_LEN) t = t.substring(0, MAX_TEMPLATE_LEN).trim();
+        return t;
+    }
+
+    /** A saved delay brought back into the range the announcer uses. */
+    static int normalizeDelaySeconds(int seconds) {
+        if (seconds <= 0) return DEFAULT_DELAY_SECONDS;
+        if (seconds < MIN_DELAY_SECONDS) return MIN_DELAY_SECONDS;
+        if (seconds > MAX_DELAY_SECONDS) return MAX_DELAY_SECONDS;
+        return seconds;
+    }
+
+    /** Reads the delay field: a whole number of seconds in range, or -1 when it is not one. */
+    static int parseDelaySeconds(String raw) {
+        String s = clean(raw);
+        if (s.isEmpty() || !s.matches("\\d{1,5}")) return -1;
+        int v;
+        try {
+            v = Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+        if (v < MIN_DELAY_SECONDS || v > MAX_DELAY_SECONDS) return -1;
+        return v;
+    }
+
+    /** One reading of a navigation screen. */
+    static final class Trip {
+        /** True when the screen is giving route guidance to a destination. */
+        final boolean guidance;
+        /** True when the screen is guidance toward the pick-up point. */
+        final boolean pickup;
+        /** The destination as it should be spoken, or null when it could not be read cleanly. */
+        final String dest;
+        /** The remaining time (e.g. "23분", "1시간 5분"), or null when it could not be read. */
+        final String eta;
+
+        Trip(boolean guidance, boolean pickup, String dest, String eta) {
+            this.guidance = guidance;
+            this.pickup = pickup;
+            this.dest = dest;
+            this.eta = eta;
+        }
+
+        /** Dest when known; guidance to another destination is a different trip. Empty when unknown. */
+        String key() {
+            return dest == null ? "" : "d:" + dest;
+        }
+    }
+
+    /** Reads destination, remaining time and the kind of guidance off the text the screen shows. */
+    static Trip analyze(List<String> rawTexts) {
+        List<String> lines = lines(rawTexts);
+        if (lines.isEmpty()) return new Trip(false, false, null, null);
+        boolean pickup = containsAny(lines, PICKUP_WORDS);
+        String dest = pickup ? null : extractDestination(lines);
+        String eta = pickup ? null : extractEta(lines);
+        if (pickup) return new Trip(false, true, null, null);
+        boolean hasSignal = containsAny(lines, GUIDANCE_WORDS) || containsDistance(lines);
+        boolean guidance = (dest != null && eta != null)
+                || ((dest != null || eta != null) && hasSignal);
+        return new Trip(guidance, false, dest, eta);
+    }
+
+    static List<String> lines(List<String> rawTexts) {
+        List<String> out = new ArrayList<>();
+        if (rawTexts == null) return out;
+        for (String raw : rawTexts) {
+            String text = clean(raw);
+            if (text.isEmpty()) continue;
+            for (String part : text.split("\\r?\\n")) {
+                String p = part.trim();
+                if (!p.isEmpty()) out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static boolean containsAny(List<String> lines, String[] words) {
+        for (String line : lines) {
+            for (String w : words) {
+                if (line.contains(w)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsDistance(List<String> lines) {
+        for (String line : lines) {
+            if (DISTANCE.matcher(line).find()) return true;
+        }
+        return false;
+    }
+
+    private static boolean mentionsPickup(String line) {
+        for (String w : PICKUP_WORDS) {
+            if (line.contains(w)) return true;
+        }
+        return false;
+    }
+
+    // ---- destination
+
+    /** The destination to announce, or null when no line holds one cleanly. */
+    static String extractDestination(List<String> rawLines) {
+        List<String> lines = lines(rawLines);
+        // 1) An explicit 목적지 / 도착지 label, with the value on the same line or the next one.
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (mentionsPickup(line)) continue;
+            Matcher m = DEST_LABEL.matcher(line);
+            if (!m.matches()) continue;
+            String sameLine = cleanDestination(m.group(1));
+            if (sameLine != null) return sameLine;
+            if (i + 1 < lines.size() && !mentionsPickup(lines.get(i + 1))) {
+                String next = cleanDestination(lines.get(i + 1));
+                if (next != null) return next;
+            }
+        }
+        // 2) "도착: 창원역" (not "도착 예정" etc., which the label pattern does not match).
+        for (String line : lines) {
+            if (mentionsPickup(line)) continue;
+            Matcher m = ARRIVAL_LABEL.matcher(line);
+            if (m.matches()) {
+                String c = cleanDestination(m.group(1));
+                if (c != null) return c;
+            }
+        }
+        // 3) "창원역까지", "창원역으로 안내 시작", "창원역 방면".
+        for (String line : lines) {
+            if (mentionsPickup(line)) continue;
+            String c = matchGroup(UNTIL_PATTERN, line);
+            if (c == null) c = matchGroup(TOWARD_PATTERN, line);
+            if (c == null) c = matchGroup(DIRECTION_PATTERN, line);
+            c = cleanDestination(c);
+            if (c != null) return c;
+        }
+        // 4) A bare place name right next to a guidance label (e.g. the destination title
+        //    above "남은 시간").
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (mentionsPickup(line) || isGuidanceLine(line) || isValueLine(line)) continue;
+            boolean nearLabel = (i > 0 && isGuidanceLine(lines.get(i - 1)))
+                    || (i + 1 < lines.size() && isGuidanceLine(lines.get(i + 1)));
+            if (!nearLabel) continue;
+            String c = cleanDestination(line);
+            if (c != null) return c;
+        }
+        return null;
+    }
+
+    private static boolean isGuidanceLine(String line) {
+        for (String w : GUIDANCE_WORDS) {
+            if (line.contains(w)) return true;
+        }
+        for (String w : ETA_LABELS) {
+            if (line.contains(w)) return true;
+        }
+        return false;
+    }
+
+    /** A line that is a number, a distance, a time value or a clock rather than a name. */
+    private static boolean isValueLine(String line) {
+        if (PURE_ETA.matcher(line).matches()) return true;
+        if (DISTANCE.matcher(line).find()) return true;
+        if (CLOCK.matcher(line).find()) return true;
+        for (int i = 0; i < line.length(); i++) {
+            if (Character.isLetter(line.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private static String matchGroup(Pattern p, String line) {
+        Matcher m = p.matcher(line);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** A destination candidate cleaned up, or null when it does not look like one. */
+    static String cleanDestination(String raw) {
+        if (raw == null) return null;
+        String s = clean(raw);
+        int nl = s.indexOf('\n');
+        if (nl >= 0) s = s.substring(0, nl).trim();
+        s = s.replaceFirst("^[•·▶▸\\-–—*\\s]+", "").trim();
+        s = stripWrapping(s);
+        s = s.replaceAll("[\\s,.;:!?~]+$", "").trim();
+        if (s.endsWith("까지")) s = s.substring(0, s.length() - 2).trim();
+        s = stripWrapping(s);
+        s = s.replaceAll("\\s+", " ");
+        if (s.isEmpty() || s.length() > MAX_DEST_LEN) return null;
+        if (s.indexOf('{') >= 0 || s.indexOf('}') >= 0) return null;
+        if (GENERIC.contains(s)) return null;
+        if (mentionsPickup(s)) return null;
+        boolean hasLetter = false;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isLetter(s.charAt(i))) {
+                hasLetter = true;
+                break;
+            }
+        }
+        if (!hasLetter) return null;
+        for (String end : SENTENCE_ENDINGS) {
+            if (s.endsWith(end)) return null;
+        }
+        if (s.contains("안내") || s.contains("도착 예정") || s.contains("남은")) return null;
+        return s;
+    }
+
+    private static String stripWrapping(String s) {
+        String out = s.trim();
+        while (out.length() >= 2) {
+            char first = out.charAt(0);
+            char last = out.charAt(out.length() - 1);
+            boolean wrap = (first == '"' && last == '"') || (first == '\'' && last == '\'')
+                    || (first == '「' && last == '」') || (first == '『' && last == '』')
+                    || (first == '(' && last == ')') || (first == '[' && last == ']')
+                    || (first == '<' && last == '>') || (first == '“' && last == '”')
+                    || (first == '‘' && last == '’');
+            if (!wrap) break;
+            out = out.substring(1, out.length() - 1).trim();
+        }
+        return out;
+    }
+
+    // ---- remaining time
+
+    /** The remaining time to announce ("23분", "1시간 5분"), or null when none reads cleanly. */
+    static String extractEta(List<String> rawLines) {
+        List<String> lines = lines(rawLines);
+        // 1) A value right after (or on) a "남은 시간" / "도착 예정" label.
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (mentionsPickup(line)) continue;
+            if (!containsAny(Collections.singletonList(line), ETA_LABELS)) continue;
+            String eta = etaFrom(line);
+            if (eta != null) return eta;
+            if (i + 1 < lines.size() && !mentionsPickup(lines.get(i + 1))) {
+                String next = cleanEta(lines.get(i + 1));
+                if (next != null) return next;
+            }
+        }
+        // 2) A pure value line, then any line with a time value that is not about the passenger.
+        for (String line : lines) {
+            if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            if (PURE_ETA.matcher(line).matches()) {
+                String eta = etaFrom(line);
+                if (eta != null) return eta;
+            }
+        }
+        for (String line : lines) {
+            if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            if (line.contains(":")) continue; // a clock such as "오후 3:20 도착"
+            String eta = etaFrom(line);
+            if (eta != null) return eta;
+        }
+        return null;
+    }
+
+    /** The first time value in text, formatted for speech, or null. */
+    static String etaFrom(String text) {
+        String s = clean(text);
+        if (s.isEmpty()) return null;
+        Matcher hm = ETA_HOUR_MIN.matcher(s);
+        if (hm.find()) {
+            int h = parseInt(hm.group(1));
+            int m = hm.group(2) == null ? 0 : parseInt(hm.group(2));
+            return formatEta(h, m);
+        }
+        Matcher mm = ETA_MIN.matcher(s);
+        if (mm.find()) {
+            int m = parseInt(mm.group(1));
+            return formatEta(0, m);
+        }
+        return null;
+    }
+
+    private static int parseInt(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    static String formatEta(int hours, int minutes) {
+        if (hours < 0 || minutes < 0) return null;
+        int total = hours * 60 + minutes;
+        if (total <= 0) return null;
+        if (total >= 600) return null;
+        int h = total / 60;
+        int m = total % 60;
+        if (h > MAX_ETA_HOURS) return null;
+        if (h == 0) return m + "분";
+        return m == 0 ? h + "시간" : h + "시간 " + m + "분";
+    }
+
+    /** A stored or extracted remaining time cleaned up, or null when it is not one. */
+    static String cleanEta(String raw) {
+        String s = clean(raw);
+        if (s.isEmpty()) return null;
+        if (s.startsWith("약")) s = s.substring(1).trim();
+        if (!PURE_ETA.matcher(s).matches()) return null;
+        return etaFrom(s);
+    }
+
+    // ---- spoken text
+
+    /**
+     * The announcement to speak: the template with {dest} and {eta} filled in.
+     * When either value is missing or not clean, the shorter fallback is used.
+     */
+    static String format(String template, String dest, String eta) {
+        String d = cleanDestination(dest);
+        String e = cleanEta(eta);
+        if (d == null || e == null) return FALLBACK_TEMPLATE;
+        return normalizeTemplate(template)
+                .replace(PLACEHOLDER_DEST, d)
+                .replace(PLACEHOLDER_ETA, e);
+    }
+
+    /** The sample announcement the test play button reads out. */
+    static String sample(String template) {
+        return format(template, TEST_DEST, TEST_ETA);
+    }
+}

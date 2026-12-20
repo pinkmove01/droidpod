@@ -237,6 +237,26 @@
     <string name="auto_click_status_last">Last auto-click: %1$s · \'%2$s\'</string>
     <string name="auto_click_status_last_failed">Last auto-click did not go through: %1$s · \'%2$s\'</string>
 
+    <!-- Settings: Passenger announcement (auto TTS) -->
+    <string name="settings_announcement_title">Passenger announcement (auto TTS)</string>
+    <string name="settings_announcement_desc">When route guidance to a destination starts in Kakao Navi or Kakao T Driver, plays a chime and reads the announcement below after the delay.</string>
+    <string name="settings_announcement_switch_title">Passenger announcement</string>
+    <string name="settings_announcement_switch_desc">Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped.</string>
+    <string name="settings_announcement_delay_label">Delay after guidance starts (seconds)</string>
+    <string name="settings_announcement_delay_hint">90</string>
+    <string name="settings_announcement_delay_desc">After route guidance starts, waits this many seconds before announcing. Default 90 seconds (1 min 30 sec); 5 to 1800.</string>
+    <string name="settings_announcement_template_label">Announcement text</string>
+    <string name="settings_announcement_template_hint">Passenger announcement…</string>
+    <string name="settings_announcement_template_desc">{dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played.</string>
+    <string name="action_test_play">Test Play</string>
+    <string name="announcement_badge_off">Off</string>
+    <string name="announcement_badge_on">On</string>
+    <string name="announcement_status_off">Off. Turn on Passenger announcement to speak it after route guidance starts.</string>
+    <string name="announcement_status_idle">Waiting. Route guidance in Kakao Navi or Kakao T Driver will trigger the announcement.</string>
+    <string name="announcement_status_scheduled">Announcement scheduled: %1$s · %2$s</string>
+    <string name="announcement_status_last">Last announcement: %1$s · %2$s</string>
+    <string name="announcement_summary_default">Default text</string>
+
     <!-- Settings: Scripts -->
     <string name="settings_scripts_title">Scripts</string>
     <string name="settings_scripts_desc">AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you.</string>
@@ -335,6 +355,9 @@
     <string name="toast_auto_click_off">Continuous auto-click is off.</string>
     <string name="toast_auto_click_text_required">Enter the text to watch for.</string>
     <string name="toast_auto_click_package_invalid">Enter package names like com.example.app (or com.example.*).</string>
+    <string name="toast_announcement_saved">Announcement settings saved.</string>
+    <string name="toast_announcement_off">Passenger announcement is off.</string>
+    <string name="toast_announcement_delay_invalid">Enter the delay in seconds (5–1800).</string>
     <string name="toast_copied">%1$s copied</string>
     <string name="toast_not_tailscale_link">That link is not a Tailscale link, so it was not opened.</string>
     <string name="toast_cannot_open_screen">Could not open that screen on this device.</string>

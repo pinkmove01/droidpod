@@ -210,6 +210,11 @@ public class MainActivity extends Activity {
     private EditText autoClickPackageInput;
     private TextView autoClickBadge;
     private TextView autoClickStatus;
+    private Switch announcementSwitch;
+    private EditText announcementDelayInput;
+    private EditText announcementTemplateInput;
+    private TextView announcementBadge;
+    private TextView announcementStatus;
     private TextView checksSummaryText;
     private LinearLayout checksListBox;
     private View settingsRestrictedBox;
@@ -883,6 +888,7 @@ public class MainActivity extends Activity {
         container.addView(hookCard, topMargin(14));
 
         container.addView(buildAutoClickCard(), topMargin(14));
+        container.addView(buildAnnouncementCard(), topMargin(14));
 
         container.addView(buildScriptsCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
@@ -1032,6 +1038,109 @@ public class MainActivity extends Activity {
         autoClickSwitch.setOnCheckedChangeListener((v, checked) -> onAutoClickSwitchChanged(checked));
     }
 
+    private LinearLayout buildAnnouncementCard() {
+        LinearLayout card = card();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(text(getString(R.string.settings_announcement_title), 16, TEXT, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        announcementBadge = text("", 12, TEXT_DIM, true);
+        header.addView(announcementBadge, wrap());
+        card.addView(header);
+
+        TextView desc = text(getString(R.string.settings_announcement_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        TextView switchDetail = text(getString(R.string.settings_announcement_switch_desc), 12, TEXT_DIM, false);
+        switchDetail.setLineSpacing(dp(2), 1f);
+        String switchTitle = getString(R.string.settings_announcement_switch_title);
+        announcementSwitch = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        announcementSwitch.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        announcementSwitch.setTrackTintList(new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        announcementSwitch.setMinHeight(dp(48));
+        announcementSwitch.setContentDescription(switchTitle);
+        announcementSwitch.setChecked(Prefs.announcementEnabled(this));
+        announcementSwitch.setOnCheckedChangeListener((v, on) -> onAnnouncementSwitchChanged(on));
+        card.addView(settingRow(switchTitle, switchDetail, announcementSwitch), topMargin(14));
+
+        addDivider(card, 16);
+        card.addView(text(getString(R.string.settings_announcement_delay_label), 13, TEXT_DIM, true), topMargin(14));
+        announcementDelayInput = field(String.valueOf(Prefs.announcementDelaySeconds(this)),
+                getString(R.string.settings_announcement_delay_hint), InputType.TYPE_CLASS_NUMBER);
+        card.addView(announcementDelayInput, fieldParams());
+        TextView delayDesc = text(getString(R.string.settings_announcement_delay_desc), 12, TEXT_DIM, false);
+        delayDesc.setLineSpacing(dp(2), 1f);
+        card.addView(delayDesc, topMargin(6));
+
+        card.addView(text(getString(R.string.settings_announcement_template_label), 13, TEXT_DIM, true), topMargin(12));
+        announcementTemplateInput = multilineField(Prefs.announcementTemplate(this),
+                getString(R.string.settings_announcement_template_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(announcementTemplateInput, templateFieldParams());
+        TextView templateDesc = text(getString(R.string.settings_announcement_template_desc), 12, TEXT_DIM, false);
+        templateDesc.setLineSpacing(dp(2), 1f);
+        card.addView(templateDesc, topMargin(6));
+
+        Button save = button(getString(R.string.action_save), false);
+        save.setOnClickListener(v -> saveAnnouncement(true));
+        Button test = button(getString(R.string.action_test_play), false);
+        test.setOnClickListener(v -> testAnnouncement());
+        card.addView(buttonRow(save, test), topMargin(14));
+
+        announcementStatus = text("", 12, TEXT_DIM, false);
+        announcementStatus.setLineSpacing(dp(2), 1f);
+        card.addView(announcementStatus, topMargin(10));
+        return card;
+    }
+
+    /** Turning the switch writes the settings at once, so an owner who leaves the fields alone is announced for right away. */
+    private void onAnnouncementSwitchChanged(boolean on) {
+        if (!on) {
+            Prefs.saveAnnouncement(this, false, Prefs.announcementDelaySeconds(this), Prefs.announcementTemplate(this));
+            updateUi();
+            return;
+        }
+        if (!saveAnnouncement(false)) setAnnouncementSwitch(false);
+    }
+
+    /** Stores what the announcement card holds. Returns false, with a toast, when a field cannot be used. */
+    private boolean saveAnnouncement(boolean announce) {
+        boolean enabled = announcementSwitch != null && announcementSwitch.isChecked();
+        int delay = Announcement.parseDelaySeconds(announcementDelayInput.getText().toString());
+        if (delay < 0) {
+            Toast.makeText(this, R.string.toast_announcement_delay_invalid, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        Prefs.saveAnnouncement(this, enabled, delay, announcementTemplateInput.getText().toString());
+        announcementDelayInput.setText(String.valueOf(Prefs.announcementDelaySeconds(this)));
+        announcementTemplateInput.setText(Prefs.announcementTemplate(this));
+        announcementDelayInput.clearFocus();
+        announcementTemplateInput.clearFocus();
+        if (announce) {
+            Toast.makeText(this, enabled ? R.string.toast_announcement_saved : R.string.toast_announcement_off,
+                    Toast.LENGTH_SHORT).show();
+        }
+        updateUi();
+        return true;
+    }
+
+    /** Puts the switch back without saving when it could not be turned on. */
+    private void setAnnouncementSwitch(boolean on) {
+        if (announcementSwitch == null) return;
+        announcementSwitch.setOnCheckedChangeListener(null);
+        announcementSwitch.setChecked(on);
+        announcementSwitch.setOnCheckedChangeListener((v, checked) -> onAnnouncementSwitchChanged(checked));
+    }
+
+    /** Plays the chime and the sample announcement right away so the owner can hear how it sounds. */
+    private void testAnnouncement() {
+        String template = Announcement.normalizeTemplate(announcementTemplateInput.getText().toString());
+        AnnouncementPlayer.play(this, Announcement.sample(template), null);
+    }
+
     private LinearLayout buildUpdatesCard() {
         LinearLayout card = card();
         card.addView(text(getString(R.string.settings_updates_title), 16, TEXT, true));
@@ -1138,6 +1247,9 @@ public class MainActivity extends Activity {
         in.webhookTesting = webhookTesting;
         in.autoClickEnabled = Prefs.autoClickEnabled(this);
         in.autoClickLastTime = in.st.autoClickLastAt > 0L ? formatDateTime(in.st.autoClickLastAt) : "";
+        in.announcementEnabled = Prefs.announcementEnabled(this);
+        in.announcementScheduledTime = in.st.announcementScheduledAt > 0L ? formatDateTime(in.st.announcementScheduledAt) : "";
+        in.announcementLastTime = in.st.announcementLastAt > 0L ? formatDateTime(in.st.announcementLastAt) : "";
         in.appVersion = Updater.currentVersion(this);
         in.updateBlocker = Updater.blocker(this, false);
         in.updateCheckedTime = in.st.updateCheckedAt > 0L ? formatDateTime(in.st.updateCheckedAt) : "";
@@ -1281,6 +1393,11 @@ public class MainActivity extends Activity {
         autoClickBadge.setTextColor(textOf(ui.autoClickBadgeTone));
         setText(autoClickStatus, ui.autoClickLine);
         autoClickStatus.setTextColor(textOf(ui.autoClickLineTone));
+
+        setText(announcementBadge, ui.announcementBadge);
+        announcementBadge.setTextColor(textOf(ui.announcementBadgeTone));
+        setText(announcementStatus, ui.announcementLine);
+        announcementStatus.setTextColor(textOf(ui.announcementLineTone));
 
         setText(updateStatus, ui.updateStatus);
         updateStatus.setTextColor(textOf(ui.updateStatusTone));
@@ -2950,6 +3067,23 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams fieldParams() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        lp.topMargin = dp(6);
+        return lp;
+    }
+
+    /** An EditText that wraps over several lines, for the announcement text. */
+    private EditText multilineField(String value, String hint, int inputType) {
+        EditText e = field(value, hint, inputType);
+        e.setSingleLine(false);
+        e.setMinLines(3);
+        e.setGravity(Gravity.TOP | Gravity.START);
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return e;
+    }
+
+    private LinearLayout.LayoutParams templateFieldParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(6);
         return lp;
     }
