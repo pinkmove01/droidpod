@@ -229,20 +229,25 @@
     <string name="auto_click_status_last_failed">上次自动点击未生效：%1$s · \'%2$s\'</string>
 
     <!-- Settings: 乘客播报（自动 TTS） -->
-    <string name="settings_announcement_title">乘客播报（自动 TTS）</string>
-    <string name="settings_announcement_desc">在 Kakao Navi 或 Kakao T 司机端开始前往目的地的路线导航时，先播放提示音，等待下方延迟后朗读播报内容。</string>
+    <string name="settings_announcement_title">乘客播报（语音）</string>
+    <string name="settings_announcement_desc">在 Kakao Navi 或 Kakao T 司机端开始前往目的地的路线导航时，延迟后播放内置出发语音，接近目的地时播放下车语音。</string>
     <string name="settings_announcement_switch_title">乘客播报</string>
     <string name="settings_announcement_switch_desc">无障碍服务开启期间监视 Kakao Navi（com.locnall.KimGiSa）和 Kakao T 司机端（com.kakao.taxi.driver）。前往接乘客的导航会被忽略。</string>
+    <string name="settings_announcement_voice_title">使用内置语音文件（默认）</string>
+    <string name="settings_announcement_voice_desc">用应用内置的录音播放出发和到达提示。关闭后将用 TTS 朗读下方文本。</string>
+    <string name="settings_announcement_arrival_title">包含到达前下车提示</string>
+    <string name="settings_announcement_arrival_desc">剩余时间不超过 2 分钟，或导航画面、通知显示即将到达时，在出发播报至少 3 分钟后播放一次下车提示。</string>
     <string name="settings_announcement_delay_label">导航开始后的延迟（秒）</string>
     <string name="settings_announcement_delay_hint">90</string>
     <string name="settings_announcement_delay_desc">路线导航开始后等待这么多秒再播报。默认 90 秒（1 分 30 秒）；5 到 1800。</string>
-    <string name="settings_announcement_template_label">播报内容</string>
+    <string name="settings_announcement_template_label">播报内容（TTS）</string>
     <string name="settings_announcement_template_hint">乘客您好，现在播报…</string>
-    <string name="settings_announcement_template_desc">{dest} 会替换为目的地，{eta} 会替换为预计剩余时间。无法读取其中任一项时，会播放不含它们的默认播报。</string>
-    <string name="action_test_play">试听</string>
+    <string name="settings_announcement_template_desc">关闭内置语音文件时使用。{dest} 会替换为目的地，{eta} 会替换为预计剩余时间。无法读取其中任一项时，会播放不含它们的默认播报。</string>
+    <string name="action_test_departure">测试出发</string>
+    <string name="action_test_arrival">测试到达</string>
     <string name="announcement_badge_off">关闭</string>
     <string name="announcement_badge_on">开启</string>
-    <string name="announcement_status_off">已关闭。开启乘客播报后，路线导航开始时会朗读播报。</string>
+    <string name="announcement_status_off">已关闭。开启乘客播报后，路线导航开始时会播放播报。</string>
     <string name="announcement_status_idle">等待中。Kakao Navi 或 Kakao T 司机端开始路线导航时就会播报。</string>
     <string name="announcement_status_scheduled">已预约播报：%1$s · %2$s</string>
     <string name="announcement_status_last">上次播报：%1$s · %2$s</string>

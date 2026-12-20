@@ -12,6 +12,7 @@ final class AnnouncementRulesTest {
         eta();
         destination();
         analyze();
+        arrival();
     }
 
     private static void targets() {
@@ -173,5 +174,60 @@ final class AnnouncementRulesTest {
         Check.that(multiline.guidance, "one node holding several lines is read too");
         Check.eq("창원역", multiline.dest, "destination from a multi-line node");
         Check.eq("1시간 5분", multiline.eta, "time from a multi-line node");
+    }
+
+    private static void arrival() {
+        Check.that(Announcement.isNearArrivalEta("2분"), "2 minutes is near");
+        Check.that(Announcement.isNearArrivalEta("1분"), "1 minute is near");
+        Check.that(Announcement.isNearArrivalEta("0분"), "0 minutes is near");
+        Check.that(Announcement.isNearArrivalEta("약 2분"), "약 2분 is near");
+        Check.that(!Announcement.isNearArrivalEta("3분"), "3 minutes is not near");
+        Check.that(!Announcement.isNearArrivalEta("1시간 5분"), "an hour is not near");
+        Check.that(!Announcement.isNearArrivalEta(null), "nothing is not near");
+        Check.eq(0, Announcement.etaMinutes("0분"), "0 minutes parses");
+        Check.eq(2, Announcement.etaMinutes("약 2분"), "minutes parse");
+        Check.eq(65, Announcement.etaMinutes("1시간 5분"), "hours and minutes parse");
+        Check.eq(-1, Announcement.etaMinutes("곧"), "a word has no minutes");
+        Check.eq(180, Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS, "arrival waits three minutes");
+        Check.eq(2, Announcement.NEAR_ARRIVAL_MINUTES, "near is two minutes");
+
+        Announcement.Trip near = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "2분", "남은 거리", "300m"));
+        Check.that(near.guidance, "a 2-minute guidance screen is guidance");
+        Check.that(near.arriving, "and counts as arriving");
+        Check.eq("2분", near.eta, "with the remaining time");
+        Check.eq("창원역", near.dest, "and the destination");
+
+        Announcement.Trip zero = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "0분", "남은 거리", "50m"));
+        Check.that(zero.arriving, "0 minutes counts as arriving");
+        Check.that(zero.guidance, "and is still guidance");
+        Check.eq(null, zero.eta, "0 minutes is not a remaining time to announce");
+
+        Announcement.Trip nearby = Announcement.analyze(Arrays.asList(
+                "목적지 부근", "창원역", "남은 거리 200m"));
+        Check.that(nearby.arriving, "목적지 부근 is an arrival cue");
+        Check.eq("창원역", nearby.dest, "부근 is not taken as the destination");
+        Check.eq(null, nearby.eta, "and no time is read");
+
+        Announcement.Trip arrived = Announcement.analyze(Arrays.asList("목적지에 도착했습니다"));
+        Check.that(arrived.arriving, "목적지에 도착했습니다 is an arrival cue");
+        Check.that(arrived.guidance, "and keeps the trip alive");
+        Check.eq(null, arrived.dest, "with no destination name");
+
+        Announcement.Trip soon = Announcement.analyze(Arrays.asList("곧 도착", "창원역"));
+        Check.that(soon.arriving, "곧 도착 is an arrival cue");
+
+        Announcement.Trip far = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "23분", "남은 거리 12.3km"));
+        Check.that(!far.arriving, "23 minutes is not arriving");
+
+        Announcement.Trip pickupNear = Announcement.analyze(Arrays.asList(
+                "손님 위치", "남은 시간", "2분"));
+        Check.that(pickupNear.pickup, "pick-up guidance stays pick-up guidance");
+        Check.that(!pickupNear.arriving, "and never counts as arriving at the destination");
+
+        Check.that(Announcement.DEFAULT_ARRIVAL_TEMPLATE.contains("도착"),
+                "the TTS arrival text talks about arriving");
     }
 }

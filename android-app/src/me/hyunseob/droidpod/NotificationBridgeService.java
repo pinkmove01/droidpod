@@ -120,6 +120,21 @@ public class NotificationBridgeService extends NotificationListenerService {
         return protectedTexts;
     }
 
+    /**
+     * What the notifications of one app currently say, for the passenger
+     * announcement's arrival cues. A protected app's notifications are never
+     * handed out here.
+     */
+    static List<String> shownTextsFor(Context ctx, String pkg) {
+        List<String> out = new ArrayList<>();
+        if (pkg == null || pkg.isEmpty()) return out;
+        if (Prefs.sensitiveApps(ctx).covers(pkg)) return out;
+        for (Shown s : shownByKey.values()) {
+            if (pkg.equals(s.pkg)) out.addAll(s.texts);
+        }
+        return out;
+    }
+
     /** The list of protected apps is another one now; see {@link Prefs#saveSensitiveApps}. */
     static void protectedAppsChanged(Context ctx) {
         rebuildProtectedTexts(Prefs.sensitiveApps(ctx));
@@ -212,6 +227,7 @@ public class NotificationBridgeService extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn != null) {
             trackShown(sbn);
+            PhoneAccessibilityService.notifyAnnouncementNotification(sbn.getPackageName());
             JSONObject recorded = recordNotification(sbn);
             signalAck(sbn.getKey(), "updated");
             // Only a notification that arrives now is pushed. The ones replayed

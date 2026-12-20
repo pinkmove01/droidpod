@@ -30,11 +30,18 @@ public class AnnouncementTest {
     /** Records what would have been played and reports it finished at once. */
     private static final class FakeEngine implements AnnouncementPlayer.Engine {
         final List<String> spoken = new ArrayList<>();
+        final List<Integer> bundled = new ArrayList<>();
         final AtomicInteger stops = new AtomicInteger();
 
         @Override
         public void play(Context ctx, String text, Runnable onFinished) {
             spoken.add(text);
+            if (onFinished != null) onFinished.run();
+        }
+
+        @Override
+        public void playBundled(Context ctx, int rawResId, Runnable onFinished) {
+            bundled.add(rawResId);
             if (onFinished != null) onFinished.run();
         }
 
@@ -113,12 +120,12 @@ public class AnnouncementTest {
         assertEquals("nothing is spoken yet", 0, engine.spoken.size());
 
         idle(89_000);
-        assertEquals("still nothing before the delay ends", 0, engine.spoken.size());
+        assertEquals("still nothing before the delay ends", 0, engine.bundled.size());
         idle(2_000);
-        assertEquals("spoken once after the delay", 1, engine.spoken.size());
-        String said = engine.spoken.get(0);
-        assertTrue("the destination is in the announcement: " + said, said.contains("목적지는 창원역이며"));
-        assertTrue("the time is in the announcement: " + said, said.contains("약 23분입니다"));
+        assertEquals("played once after the delay", 1, engine.bundled.size());
+        assertEquals("the bundled departure voice is the default",
+                Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(0));
+        assertTrue("nothing goes through TTS in voice mode", engine.spoken.isEmpty());
         assertTrue("the last announcement is recorded", BridgeState.get().announcementLastAt > 0L);
         assertEquals(0L, BridgeState.get().announcementScheduledAt);
         assertEquals("창원역", BridgeState.get().announcementLastDest);
@@ -129,7 +136,7 @@ public class AnnouncementTest {
         idle(500);
         assertEquals(0L, BridgeState.get().announcementScheduledAt);
         idle(95_000);
-        assertEquals("the same trip is announced only once", 1, engine.spoken.size());
+        assertEquals("the same trip is announced only once", 1, engine.bundled.size());
 
         // Guidance ends (back to the Navi home screen) ...
         a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
@@ -144,7 +151,7 @@ public class AnnouncementTest {
         idle(500);
         assertTrue("a new trip is scheduled again", BridgeState.get().announcementScheduledAt > 0L);
         idle(91_000);
-        assertEquals(2, engine.spoken.size());
+        assertEquals(2, engine.bundled.size());
     }
 
     @Test
@@ -152,7 +159,7 @@ public class AnnouncementTest {
         A11y a = new A11y();
         a.clear().app("Kakao T Driver", textScreen(TAXI,
                 "목적지", "마산역", "도착 예정", "1시간 5분"));
-        Prefs.saveAnnouncement(TestApp.app(), true, 30, Announcement.DEFAULT_TEMPLATE);
+        Prefs.saveAnnouncement(TestApp.app(), true, 30, Announcement.DEFAULT_TEMPLATE, false, true);
 
         a.service.onAccessibilityEvent(event(TAXI));
         idle(500);
@@ -183,7 +190,7 @@ public class AnnouncementTest {
     public void usesTheFallbackWhenTheTimeIsUnknown() {
         A11y a = new A11y();
         a.clear().app("Kakao Navi", textScreen(NAVI, "목적지", "창원역"));
-        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE, false, true);
 
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
@@ -200,7 +207,7 @@ public class AnnouncementTest {
     public void cancelsWhenGuidanceEndsBeforeTheDelay() {
         A11y a = new A11y();
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
-        Prefs.saveAnnouncement(TestApp.app(), true, 60, Announcement.DEFAULT_TEMPLATE);
+        Prefs.saveAnnouncement(TestApp.app(), true, 60, Announcement.DEFAULT_TEMPLATE, false, true);
 
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
@@ -229,7 +236,7 @@ public class AnnouncementTest {
     public void aDifferentDestinationReplacesThePendingAnnouncement() {
         A11y a = new A11y();
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
-        Prefs.saveAnnouncement(TestApp.app(), true, 50, Announcement.DEFAULT_TEMPLATE);
+        Prefs.saveAnnouncement(TestApp.app(), true, 50, Announcement.DEFAULT_TEMPLATE, false, true);
 
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
@@ -300,6 +307,114 @@ public class AnnouncementTest {
         PhoneAccessibilityService.instance = null;
     }
 
+    @Test
+    public void playsArrivalVoiceOnceAfterThreeMinutes() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(0));
+
+        // The remaining time drops to 2 minutes right after departure: too soon for the arrival voice.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("the arrival is held back for three minutes", 1, engine.bundled.size());
+        idle(170_000);
+        assertEquals("still held back before three minutes have passed", 1, engine.bundled.size());
+        idle(12_000);
+        assertEquals("the arrival voice plays after three minutes", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+        assertEquals("창원역", BridgeState.get().announcementLastDest);
+        assertEquals("", BridgeState.get().announcementLastEta);
+
+        // At most once per trip.
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(20_000);
+        assertEquals("the arrival is played only once per trip", 2, engine.bundled.size());
+
+        // Guidance ends ...
+        a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(3_500);
+
+        // ... and a new trip gets its own departure and arrival announcements.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals("a new trip plays the departure voice again", 3, engine.bundled.size());
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "1분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(183_000);
+        assertEquals("and its own arrival voice", 4, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(3));
+    }
+
+    @Test
+    public void arrivalCueWordsTriggerTheArrivalVoice() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "10분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+        idle(181_000);
+        assertEquals("a 10-minute screen never triggers the arrival", 1, engine.bundled.size());
+
+        a.clear().app("Kakao Navi", textScreen(NAVI, "목적지 부근", "창원역", "남은 거리 200m"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("목적지 부근 triggers the arrival voice", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+    }
+
+    @Test
+    public void arrivalSwitchOffPlaysOnlyTheDeparture() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE, true, false);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "1분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(200_000);
+        assertEquals("no arrival voice when the arrival switch is off", 1, engine.bundled.size());
+    }
+
+    @Test
+    public void ttsModePlaysDepartureTextAndArrivalText() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE, false, true);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.spoken.size());
+        assertTrue(engine.spoken.get(0).contains("목적지는 창원역이며"));
+        assertTrue("no voice file is played in TTS mode", engine.bundled.isEmpty());
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(182_000);
+        assertEquals(2, engine.spoken.size());
+        assertEquals(Announcement.DEFAULT_ARRIVAL_TEMPLATE, engine.spoken.get(1));
+        assertTrue(engine.bundled.isEmpty());
+    }
+
     // ---- the Settings card
 
     private static final int WEBHOOK_URL = 1;
@@ -317,6 +432,8 @@ public class AnnouncementTest {
         assertTrue(Prefs.announcementEnabled(TestApp.app()));
         assertEquals(90, Prefs.announcementDelaySeconds(TestApp.app()));
         assertEquals(Announcement.DEFAULT_TEMPLATE, Prefs.announcementTemplate(TestApp.app()));
+        assertTrue("the bundled voice is on by default", Prefs.announcementVoiceEnabled(TestApp.app()));
+        assertTrue("the arrival announcement is on by default", Prefs.announcementArrivalEnabled(TestApp.app()));
 
         s.type(ANNOUNCEMENT_DELAY, " 3 ").tap("Save", 2).show("a delay below the minimum is refused");
         assertEquals(90, Prefs.announcementDelaySeconds(TestApp.app()));
@@ -327,9 +444,30 @@ public class AnnouncementTest {
         assertEquals(120, Prefs.announcementDelaySeconds(TestApp.app()));
         assertEquals("{dest}까지 {eta} 걸려요", Prefs.announcementTemplate(TestApp.app()));
 
-        s.tap("Test Play").show("the test button plays the sample announcement");
+        s.tap("Test Departure").show("the departure test button plays the bundled voice");
+        assertEquals(1, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(0));
+        s.tap("Test Arrival").show("the arrival test button plays the bundled arrival voice");
+        assertEquals(2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+
+        s.tap("Use bundled voice files (default)").show("turning the bundled voice off");
+        s.tap("Test Departure").show("the departure test button reads the text with TTS");
         assertEquals(1, engine.spoken.size());
         assertEquals("창원역까지 23분 걸려요", engine.spoken.get(0));
+        s.tap("Test Arrival").show("the arrival test button reads the arrival text with TTS");
+        assertEquals(2, engine.spoken.size());
+        assertEquals(Announcement.DEFAULT_ARRIVAL_TEMPLATE, engine.spoken.get(1));
+
+        s.tap("Include arrival announcement").show("turning the arrival announcement off");
+        s.tap("Save", 2).show("the voice and arrival switches are saved");
+        assertFalse(Prefs.announcementVoiceEnabled(TestApp.app()));
+        assertFalse(Prefs.announcementArrivalEnabled(TestApp.app()));
+        s.tap("Use bundled voice files (default)");
+        s.tap("Include arrival announcement");
+        s.tap("Save", 2).show("turning the bundled voice and arrival back on");
+        assertTrue(Prefs.announcementVoiceEnabled(TestApp.app()));
+        assertTrue(Prefs.announcementArrivalEnabled(TestApp.app()));
 
         s.state("route guidance starts", e -> {
             e.announcementScheduledAt = 1_765_500_120_000L;

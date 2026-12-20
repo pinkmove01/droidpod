@@ -211,6 +211,8 @@ public class MainActivity extends Activity {
     private TextView autoClickBadge;
     private TextView autoClickStatus;
     private Switch announcementSwitch;
+    private Switch announcementVoiceSwitch;
+    private Switch announcementArrivalSwitch;
     private EditText announcementDelayInput;
     private EditText announcementTemplateInput;
     private TextView announcementBadge;
@@ -1055,15 +1057,22 @@ public class MainActivity extends Activity {
         TextView switchDetail = text(getString(R.string.settings_announcement_switch_desc), 12, TEXT_DIM, false);
         switchDetail.setLineSpacing(dp(2), 1f);
         String switchTitle = getString(R.string.settings_announcement_switch_title);
-        announcementSwitch = new Switch(this);
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        announcementSwitch.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
-        announcementSwitch.setTrackTintList(new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
-        announcementSwitch.setMinHeight(dp(48));
-        announcementSwitch.setContentDescription(switchTitle);
-        announcementSwitch.setChecked(Prefs.announcementEnabled(this));
+        announcementSwitch = colorSwitch(Prefs.announcementEnabled(this), switchTitle);
         announcementSwitch.setOnCheckedChangeListener((v, on) -> onAnnouncementSwitchChanged(on));
         card.addView(settingRow(switchTitle, switchDetail, announcementSwitch), topMargin(14));
+
+        addDivider(card, 16);
+        String voiceTitle = getString(R.string.settings_announcement_voice_title);
+        TextView voiceDetail = text(getString(R.string.settings_announcement_voice_desc), 12, TEXT_DIM, false);
+        voiceDetail.setLineSpacing(dp(2), 1f);
+        announcementVoiceSwitch = colorSwitch(Prefs.announcementVoiceEnabled(this), voiceTitle);
+        card.addView(settingRow(voiceTitle, voiceDetail, announcementVoiceSwitch), topMargin(14));
+
+        String arrivalTitle = getString(R.string.settings_announcement_arrival_title);
+        TextView arrivalDetail = text(getString(R.string.settings_announcement_arrival_desc), 12, TEXT_DIM, false);
+        arrivalDetail.setLineSpacing(dp(2), 1f);
+        announcementArrivalSwitch = colorSwitch(Prefs.announcementArrivalEnabled(this), arrivalTitle);
+        card.addView(settingRow(arrivalTitle, arrivalDetail, announcementArrivalSwitch), topMargin(12));
 
         addDivider(card, 16);
         card.addView(text(getString(R.string.settings_announcement_delay_label), 13, TEXT_DIM, true), topMargin(14));
@@ -1086,9 +1095,12 @@ public class MainActivity extends Activity {
 
         Button save = button(getString(R.string.action_save), false);
         save.setOnClickListener(v -> saveAnnouncement(true));
-        Button test = button(getString(R.string.action_test_play), false);
-        test.setOnClickListener(v -> testAnnouncement());
-        card.addView(buttonRow(save, test), topMargin(14));
+        Button testDeparture = button(getString(R.string.action_test_departure), false);
+        testDeparture.setOnClickListener(v -> testAnnouncement(false));
+        Button testArrival = button(getString(R.string.action_test_arrival), false);
+        testArrival.setOnClickListener(v -> testAnnouncement(true));
+        card.addView(save, topMargin(14, true));
+        card.addView(buttonRow(testDeparture, testArrival), topMargin(8));
 
         announcementStatus = text("", 12, TEXT_DIM, false);
         announcementStatus.setLineSpacing(dp(2), 1f);
@@ -1096,14 +1108,37 @@ public class MainActivity extends Activity {
         return card;
     }
 
+    /** The tinted switch used by the announcement card. */
+    private Switch colorSwitch(boolean checked, String contentDescription) {
+        Switch sw = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        sw.setTrackTintList(new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        sw.setMinHeight(dp(48));
+        sw.setContentDescription(contentDescription);
+        sw.setChecked(checked);
+        return sw;
+    }
+
     /** Turning the switch writes the settings at once, so an owner who leaves the fields alone is announced for right away. */
     private void onAnnouncementSwitchChanged(boolean on) {
         if (!on) {
-            Prefs.saveAnnouncement(this, false, Prefs.announcementDelaySeconds(this), Prefs.announcementTemplate(this));
+            Prefs.saveAnnouncement(this, false, Prefs.announcementDelaySeconds(this),
+                    Prefs.announcementTemplate(this), announcementVoiceChecked(), announcementArrivalChecked());
             updateUi();
             return;
         }
         if (!saveAnnouncement(false)) setAnnouncementSwitch(false);
+    }
+
+    private boolean announcementVoiceChecked() {
+        return announcementVoiceSwitch != null
+                ? announcementVoiceSwitch.isChecked() : Prefs.announcementVoiceEnabled(this);
+    }
+
+    private boolean announcementArrivalChecked() {
+        return announcementArrivalSwitch != null
+                ? announcementArrivalSwitch.isChecked() : Prefs.announcementArrivalEnabled(this);
     }
 
     /** Stores what the announcement card holds. Returns false, with a toast, when a field cannot be used. */
@@ -1114,7 +1149,8 @@ public class MainActivity extends Activity {
             Toast.makeText(this, R.string.toast_announcement_delay_invalid, Toast.LENGTH_SHORT).show();
             return false;
         }
-        Prefs.saveAnnouncement(this, enabled, delay, announcementTemplateInput.getText().toString());
+        Prefs.saveAnnouncement(this, enabled, delay, announcementTemplateInput.getText().toString(),
+                announcementVoiceChecked(), announcementArrivalChecked());
         announcementDelayInput.setText(String.valueOf(Prefs.announcementDelaySeconds(this)));
         announcementTemplateInput.setText(Prefs.announcementTemplate(this));
         announcementDelayInput.clearFocus();
@@ -1135,8 +1171,21 @@ public class MainActivity extends Activity {
         announcementSwitch.setOnCheckedChangeListener((v, checked) -> onAnnouncementSwitchChanged(checked));
     }
 
-    /** Plays the chime and the sample announcement right away so the owner can hear how it sounds. */
-    private void testAnnouncement() {
+    /**
+     * Plays the departure or arrival sample right away: the bundled voice MP3
+     * when the voice switch is on, or the chime and TextToSpeech text when off.
+     */
+    private void testAnnouncement(boolean arrival) {
+        boolean voice = announcementVoiceChecked();
+        if (voice) {
+            if (arrival) AnnouncementPlayer.playBundledArrival(this, null);
+            else AnnouncementPlayer.playBundledDeparture(this, null);
+            return;
+        }
+        if (arrival) {
+            AnnouncementPlayer.play(this, Announcement.DEFAULT_ARRIVAL_TEMPLATE, null);
+            return;
+        }
         String template = Announcement.normalizeTemplate(announcementTemplateInput.getText().toString());
         AnnouncementPlayer.play(this, Announcement.sample(template), null);
     }

@@ -146,6 +146,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final int ANNOUNCE_MAX_NODES = 600;
     /** While a schedule is pending, how often the guidance screen is looked at again. */
     private static final long ANNOUNCE_RECHECK_MS = 3000L;
+    /** After the departure played, how often the screen is checked for arrival cues. */
+    private static final long ANNOUNCE_ARRIVAL_RECHECK_MS = 5000L;
     /** How long the guidance screen must stay gone before a pending announcement is cancelled. */
     private static final long ANNOUNCE_END_GRACE_MS = 2500L;
     private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
@@ -155,8 +157,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile long lastAnnouncementScanAt;
     private volatile long guidanceMissSince;
     private volatile String announcementTripKey = "";
+    private volatile String announcementTripPackage = "";
+    private volatile String announcementTripDest = "";
     private volatile boolean announcementScheduled;
     private volatile boolean announcementDone;
+    /** When the departure announcement started playing (uptime), or 0 before it has. */
+    private volatile long announcementDepartureAt;
+    private volatile boolean announcementArrivalDone;
     private volatile String announcementPendingText = "";
     private volatile String announcementPendingDest = "";
     private volatile String announcementPendingEta = "";
@@ -454,28 +461,131 @@ public class PhoneAccessibilityService extends AccessibilityService {
         AccessibilityWindowInfo win = activeAppWindow(ws);
         String pkg = win == null ? null : windowPackage(win);
         if (win == null || !Announcement.isTargetPackage(pkg)) {
-            // Another app is in front; guidance may still be running, so nothing is decided here.
+            // Another app is in front; guidance may still be running, so nothing
+            // is decided here. Only the navigation app's own notifications can
+            // settle an arrival.
+            checkNotificationArrival(t);
             return;
         }
         AccessibilityNodeInfo root = win.getRoot();
         if (root == null) return;
-        Announcement.Trip trip = Announcement.analyze(collectAnnouncementTexts(root));
+        List<String> texts = collectAnnouncementTexts(root);
+        List<String> notices = collectAnnouncementNotificationTexts(pkg);
+        if (!notices.isEmpty()) {
+            texts = new ArrayList<>(texts);
+            texts.addAll(notices);
+        }
+        Announcement.Trip trip = Announcement.analyze(texts);
         if (!trip.guidance || trip.pickup) {
             onGuidanceMissing(t);
             return;
         }
         guidanceMissSince = 0L;
         String key = trip.key();
-        if (key.isEmpty()) key = "session:" + pkg;
+        if (key.isEmpty()) {
+            // An arrival screen may no longer show the destination; keep the trip it belongs to.
+            key = announcementTripKey.isEmpty() ? "session:" + pkg : announcementTripKey;
+        }
         if (!key.equals(announcementTripKey)) {
             cancelAnnouncementRun();
             announcementTripKey = key;
             announcementDone = false;
+            announcementArrivalDone = false;
+            announcementDepartureAt = 0L;
+            announcementTripDest = "";
         }
+        announcementTripPackage = pkg;
+        if (trip.dest != null && !trip.dest.isEmpty()) announcementTripDest = trip.dest;
         if (!announcementScheduled && !announcementDone) {
             scheduleAnnouncement(trip);
         }
-        if (announcementScheduled) postAnnouncementScan(ANNOUNCE_RECHECK_MS);
+        if (trip.arriving) maybePlayArrival(trip, t);
+        // Keep looking while the departure is pending, or an arrival is still
+        // expected after the departure announcement has played.
+        boolean watchingArrival = announcementDone && !announcementArrivalDone
+                && Prefs.announcementArrivalEnabled(this);
+        if (announcementScheduled || watchingArrival) {
+            long wait = watchingArrival ? ANNOUNCE_ARRIVAL_RECHECK_MS : ANNOUNCE_RECHECK_MS;
+            if (watchingArrival && announcementDepartureAt > 0L) {
+                long remaining = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L
+                        - (t - announcementDepartureAt);
+                if (remaining > 0L && remaining + 100L < wait) wait = remaining + 100L;
+            }
+            postAnnouncementScan(wait);
+        }
+    }
+
+    /** Reads the watched app's own notifications for arrival cues; a protected app is not read. */
+    private List<String> collectAnnouncementNotificationTexts(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return Collections.emptyList();
+        if (Prefs.sensitiveApps(this).covers(pkg)) return Collections.emptyList();
+        return NotificationBridgeService.shownTextsFor(this, pkg);
+    }
+
+    /**
+     * Plays the arrival (하차 안내) announcement once per trip, at least
+     * {@link Announcement#ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS} seconds after
+     * the departure announcement played.
+     */
+    private void maybePlayArrival(Announcement.Trip trip, long t) {
+        if (trip == null || !trip.arriving || trip.pickup) return;
+        if (!Prefs.announcementArrivalEnabled(this)) return;
+        if (announcementArrivalDone || !announcementDone || announcementDepartureAt <= 0L) return;
+        long required = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L;
+        if (t - announcementDepartureAt < required) return;
+        announcementArrivalDone = true;
+        String dest = trip.dest != null && !trip.dest.isEmpty() ? trip.dest : announcementTripDest;
+        long nowWall = System.currentTimeMillis();
+        BridgeState.update(bs -> {
+            bs.announcementLastAt = nowWall;
+            bs.announcementLastDest = dest == null ? "" : dest;
+            bs.announcementLastEta = "";
+        });
+        boolean voice = Prefs.announcementVoiceEnabled(this);
+        Log.i(ANNOUNCE_TAG, "arrival announcement playing voice=" + (voice ? "on" : "off"));
+        if (voice) {
+            AnnouncementPlayer.playBundledArrival(getApplicationContext(), null);
+        } else {
+            AnnouncementPlayer.play(getApplicationContext(), Announcement.DEFAULT_ARRIVAL_TEMPLATE, null);
+        }
+    }
+
+    /** With another app in front, only the navigation app's notifications can show the arrival. */
+    private void checkNotificationArrival(long t) {
+        if (announcementTripKey.isEmpty() || announcementTripPackage.isEmpty()) return;
+        if (!Prefs.announcementArrivalEnabled(this)) return;
+        if (announcementArrivalDone || !announcementDone || announcementDepartureAt <= 0L) return;
+        long required = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L;
+        long elapsed = t - announcementDepartureAt;
+        if (elapsed < required) {
+            postAnnouncementScan(required - elapsed + 100L);
+            return;
+        }
+        List<String> notices = collectAnnouncementNotificationTexts(announcementTripPackage);
+        if (notices.isEmpty()) return;
+        Announcement.Trip trip = Announcement.analyze(notices);
+        if (trip.arriving && !trip.pickup) maybePlayArrival(trip, t);
+    }
+
+    /** A notification from a watched navigation app arrived; let the announcer look again. */
+    private void scheduleAnnouncementNotificationScan(String pkg) {
+        if (!Announcement.isTargetPackage(pkg)) return;
+        if (!Prefs.announcementEnabled(this)) return;
+        if (!Prefs.announcementArrivalEnabled(this)) return;
+        if (announcementTripKey.isEmpty() || announcementArrivalDone) return;
+        long t = now();
+        long wait = ANNOUNCE_DEBOUNCE_MS;
+        long since = t - lastAnnouncementScanAt;
+        if (since >= 0L && since < ANNOUNCE_MIN_INTERVAL_MS) {
+            wait = Math.max(wait, ANNOUNCE_MIN_INTERVAL_MS - since);
+        }
+        postAnnouncementScan(wait);
+    }
+
+    /** Called by the notification listener for each posted notification. */
+    static void notifyAnnouncementNotification(String pkg) {
+        PhoneAccessibilityService ax = instance;
+        if (ax != null) ax.scheduleAnnouncementNotificationScan(pkg);
     }
 
     /** The topmost app window, preferring the active then the focused one. */
@@ -546,6 +656,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         String template = Prefs.announcementTemplate(this);
         String text = Announcement.format(template, trip.dest, trip.eta);
         long delayMs = Prefs.announcementDelaySeconds(this) * 1000L;
+        if (trip.dest != null && !trip.dest.isEmpty()) announcementTripDest = trip.dest;
         announcementScheduled = true;
         announcementPendingText = text;
         announcementPendingDest = trip.dest == null ? "" : trip.dest;
@@ -570,6 +681,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
         announcementScheduled = false;
         announcementDone = true;
+        announcementDepartureAt = now();
         final String text = announcementPendingText;
         final String dest = announcementPendingDest;
         final String eta = announcementPendingEta;
@@ -585,8 +697,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
             bs.announcementLastDest = dest;
             bs.announcementLastEta = eta;
         });
-        Log.i(ANNOUNCE_TAG, "announcement playing");
-        AnnouncementPlayer.play(getApplicationContext(), text, null);
+        boolean voice = Prefs.announcementVoiceEnabled(this);
+        Log.i(ANNOUNCE_TAG, "announcement playing voice=" + (voice ? "on" : "off"));
+        if (voice) {
+            AnnouncementPlayer.playBundledDeparture(getApplicationContext(), null);
+        } else {
+            AnnouncementPlayer.play(getApplicationContext(), text, null);
+        }
     }
 
     /** Stops the pending timer and clears the scheduled line; the trip stays marked until guidance ends. */
@@ -614,7 +731,11 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private void endAnnouncementTrip() {
         cancelAnnouncementRun();
         announcementTripKey = "";
+        announcementTripPackage = "";
+        announcementTripDest = "";
         announcementDone = false;
+        announcementDepartureAt = 0L;
+        announcementArrivalDone = false;
         guidanceMissSince = 0L;
     }
 

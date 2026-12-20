@@ -228,20 +228,25 @@
     <string name="auto_click_status_last_failed">마지막 자동 클릭 실패: %1$s · \'%2$s\'</string>
 
     <!-- Settings: 승객 안내방송 (자동 TTS) -->
-    <string name="settings_announcement_title">승객 안내방송 (자동 TTS)</string>
-    <string name="settings_announcement_desc">카카오내비·카카오 T 기사용에서 목적지 길 안내가 시작되면 \'띠리링~\' 효과음 뒤에 아래 지연 시간만큼 지나 안내방송을 읽어 줍니다.</string>
+    <string name="settings_announcement_title">승객 안내방송 (성우 음성)</string>
+    <string name="settings_announcement_desc">카카오내비·카카오 T 기사용에서 목적지 길 안내가 시작되면 지연 시간 뒤에 기본 출발 안내방송을 재생하고, 목적지에 가까워지면 하차 안내방송을 재생합니다.</string>
     <string name="settings_announcement_switch_title">승객 안내방송</string>
     <string name="settings_announcement_switch_desc">접근성 서비스가 켜져 있는 동안 카카오내비(com.locnall.KimGiSa)와 카카오 T 기사용(com.kakao.taxi.driver)을 살펴봅니다. 손님을 태우러 가는 안내는 건너뜁니다.</string>
+    <string name="settings_announcement_voice_title">성우 음성 파일 사용 (기본)</string>
+    <string name="settings_announcement_voice_desc">출발·하차 안내를 앱에 들어 있는 성우 음성 파일로 재생합니다. 끄면 아래 안내 문구를 TTS로 읽습니다.</string>
+    <string name="settings_announcement_arrival_title">도착 전 하차 안내 포함</string>
+    <string name="settings_announcement_arrival_desc">남은 시간이 2분 이하이거나 목적지 부근·도착 안내가 화면이나 알림에 보이면, 출발 방송이 나온 뒤 3분이 지난 시점부터 하차 안내를 한 번 재생합니다.</string>
     <string name="settings_announcement_delay_label">길 안내 시작 후 지연 (초)</string>
     <string name="settings_announcement_delay_hint">90</string>
     <string name="settings_announcement_delay_desc">길 안내가 시작된 뒤 이 시간이 지나면 방송합니다. 기본 90초(1분 30초), 5~1800초.</string>
-    <string name="settings_announcement_template_label">안내 문구</string>
+    <string name="settings_announcement_template_label">안내 문구 (TTS 사용 시)</string>
     <string name="settings_announcement_template_hint">승객님, 안내 말씀드립니다…</string>
-    <string name="settings_announcement_template_desc">{dest}는 목적지, {eta}는 예상 소요 시간으로 바뀝니다. 목적지나 시간을 찾지 못하면 둘 다 없는 기본 문구로 방송합니다.</string>
-    <string name="action_test_play">테스트 재생</string>
+    <string name="settings_announcement_template_desc">성우 음성 파일을 끄면 이 문구를 TTS로 읽습니다. {dest}는 목적지, {eta}는 예상 소요 시간으로 바뀝니다. 목적지나 시간을 찾지 못하면 둘 다 없는 기본 문구로 방송합니다.</string>
+    <string name="action_test_departure">출발 테스트</string>
+    <string name="action_test_arrival">하차 테스트</string>
     <string name="announcement_badge_off">꺼짐</string>
     <string name="announcement_badge_on">켜짐</string>
-    <string name="announcement_status_off">꺼짐. 승객 안내방송을 켜면 길 안내가 시작될 때 안내방송을 읽어 줍니다.</string>
+    <string name="announcement_status_off">꺼짐. 승객 안내방송을 켜면 길 안내가 시작될 때 안내방송을 재생합니다.</string>
     <string name="announcement_status_idle">대기 중. 카카오내비·카카오 T 기사용에서 길 안내가 시작되기를 기다립니다.</string>
     <string name="announcement_status_scheduled">방송 예약됨: %1$s · %2$s</string>
     <string name="announcement_status_last">마지막 방송: %1$s · %2$s</string>

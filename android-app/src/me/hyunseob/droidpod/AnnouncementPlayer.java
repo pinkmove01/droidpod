@@ -13,13 +13,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Plays the passenger announcement: the bundled "띠리링~" chime first, then a
- * short pause, then the text through Android's Korean TextToSpeech.
+ * Plays the passenger announcement. By default it plays the bundled studio
+ * voice MP3s (departure and arrival); when the owner turns the bundled voice
+ * off, it falls back to the bundled "띠리링~" chime, a short pause, and the
+ * text through Android's Korean TextToSpeech.
  *
- * <p>Both go out as media audio so they follow the car's Bluetooth speaker.
- * One playback runs at a time: a new announcement stops whatever was still
- * playing, and the MediaPlayer and TextToSpeech are released as soon as the
- * chime or the speech ends, so nothing is left holding the audio engine.
+ * <p>Everything goes out as media speech audio so it follows the car's
+ * Bluetooth speaker. One playback runs at a time: a new announcement stops
+ * whatever was still playing, and the MediaPlayer and TextToSpeech are
+ * released as soon as the clip or the speech ends, so nothing is left holding
+ * the audio engine.
  */
 final class AnnouncementPlayer {
     private AnnouncementPlayer() {
@@ -33,6 +36,9 @@ final class AnnouncementPlayer {
     /** The part that touches Android; the tests swap in their own. */
     interface Engine {
         void play(Context ctx, String text, Runnable onFinished);
+
+        /** Plays a bundled raw resource (passenger_announcement or passenger_arrival). */
+        void playBundled(Context ctx, int rawResId, Runnable onFinished);
 
         void stop();
     }
@@ -48,6 +54,25 @@ final class AnnouncementPlayer {
         engine.play(ctx.getApplicationContext(), text, onFinished);
     }
 
+    /** Plays the bundled departure voice MP3. */
+    static void playBundledDeparture(Context ctx, Runnable onFinished) {
+        playBundled(ctx, R.raw.passenger_announcement, onFinished);
+    }
+
+    /** Plays the bundled arrival (하차 안내) voice MP3. */
+    static void playBundledArrival(Context ctx, Runnable onFinished) {
+        playBundled(ctx, R.raw.passenger_arrival, onFinished);
+    }
+
+    /** Plays one bundled voice MP3 as media speech audio. */
+    static void playBundled(Context ctx, int rawResId, Runnable onFinished) {
+        if (ctx == null || rawResId == 0) {
+            if (onFinished != null) onFinished.run();
+            return;
+        }
+        engine.playBundled(ctx.getApplicationContext(), rawResId, onFinished);
+    }
+
     /** Stops whatever is playing or waiting to play. */
     static void stop() {
         engine.stop();
@@ -58,7 +83,7 @@ final class AnnouncementPlayer {
         engine = testEngine == null ? ANDROID : testEngine;
     }
 
-    /** The real chime + TextToSpeech playback. */
+    /** The real MediaPlayer playback: bundled MP3s, or the chime + TextToSpeech fallback. */
     static final class AndroidEngine implements Engine {
         private final Handler main = new Handler(Looper.getMainLooper());
         private final AtomicLong seq = new AtomicLong();
@@ -113,6 +138,48 @@ final class AnnouncementPlayer {
                 } catch (RuntimeException e) {
                     releasePlayer();
                     speak(ctx, text, finish);
+                }
+            });
+        }
+
+        @Override
+        public void playBundled(final Context ctx, final int rawResId, final Runnable onFinished) {
+            final long id = seq.incrementAndGet();
+            final AtomicBoolean done = new AtomicBoolean(false);
+            final Runnable finish = () -> {
+                if (done.compareAndSet(false, true)) finish(id, onFinished);
+            };
+            main.post(() -> {
+                if (seq.get() != id) return;
+                stopLocked();
+                speaking.set(true);
+                MediaPlayer mp = null;
+                try {
+                    mp = MediaPlayer.create(ctx, rawResId, SPEECH_ATTRS, 0);
+                } catch (RuntimeException e) {
+                    mp = null;
+                }
+                if (mp == null) {
+                    Log.i(TAG, "announcement voice file unavailable");
+                    finish.run();
+                    return;
+                }
+                final MediaPlayer started = mp;
+                player = started;
+                started.setOnCompletionListener(p -> {
+                    releasePlayer();
+                    finish.run();
+                });
+                started.setOnErrorListener((p, what, extra) -> {
+                    releasePlayer();
+                    finish.run();
+                    return true;
+                });
+                try {
+                    started.start();
+                } catch (RuntimeException e) {
+                    releasePlayer();
+                    finish.run();
                 }
             });
         }

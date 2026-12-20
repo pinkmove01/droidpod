@@ -46,12 +46,21 @@ final class Announcement {
     static final String TEST_DEST = "창원역";
     static final String TEST_ETA = "23분";
 
+    /** The arrival announcement read by TextToSpeech when the bundled voice is off. */
+    static final String DEFAULT_ARRIVAL_TEMPLATE =
+            "승객님, 곧 목적지에 도착합니다. 잊으신 물건이 없는지 확인하시고 안전하게 내려 주세요. "
+                    + "매일교통 박기사입니다. 감사합니다.";
+
     static final int DEFAULT_DELAY_SECONDS = 90;
     static final int MIN_DELAY_SECONDS = 5;
     static final int MAX_DELAY_SECONDS = 1800;
     static final int MAX_TEMPLATE_LEN = 1000;
     static final int MAX_DEST_LEN = 30;
     static final int MAX_ETA_HOURS = 48;
+    /** The arrival announcement is held back this long after the departure announcement. */
+    static final int ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS = 180;
+    /** A remaining time at or under this many minutes counts as nearing the destination. */
+    static final int NEAR_ARRIVAL_MINUTES = 2;
 
     /** Words that mark guidance toward the passenger's pick-up point, not the destination. */
     private static final String[] PICKUP_WORDS = {
@@ -65,6 +74,12 @@ final class Announcement {
         "남은 시간", "남은시간", "남은 거리", "남은거리", "도착 예정", "도착예정",
         "도착 시간", "도착시간", "안내 시작", "안내시작", "경로 안내", "경로안내",
         "길 안내", "길안내", "목적지", "도착지", "예상 소요", "예상소요"
+    };
+
+    /** What a navigation screen shows when the destination is right ahead. */
+    private static final String[] ARRIVAL_WORDS = {
+        "목적지 부근", "목적지에 도착", "목적지 도착", "도착지 부근", "도착지에 도착",
+        "도착했습니다", "곧 도착", "곧 목적지", "잠시 후 도착", "목적지까지 얼마 안"
     };
 
     /** Labels right before the remaining time. */
@@ -81,7 +96,7 @@ final class Announcement {
             "\\d+(?:\\.\\d+)?\\s*(?:km|KM|Km|킬로미터|킬로|m|미터)(?![A-Za-z가-힣])");
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}");
     private static final Pattern DEST_LABEL = Pattern.compile(
-            "^(?:목적지|도착\\s*지)\\s*[:：\\-]?\\s*(.*)$");
+            "^(?:목적지|도착\\s*지)(?:\\s*[:：\\-]\\s*|\\s+|$)(.*)$");
     private static final Pattern ARRIVAL_LABEL = Pattern.compile("^도착\\s*[:：\\-]\\s*(.+)$");
     private static final Pattern UNTIL_PATTERN = Pattern.compile("^(.+?)\\s*까지(?:\\s|$|[.,!?~])");
     private static final Pattern TOWARD_PATTERN = Pattern.compile(
@@ -92,7 +107,7 @@ final class Announcement {
             "목적지", "도착지", "도착", "도착 예정", "도착예정", "도착 예정 시간", "출발지", "출발",
             "손님", "손님 위치", "현재 위치", "위치", "안내", "안내 시작", "경로", "경로 안내",
             "길 안내", "남은 시간", "남은 거리", "예상 소요 시간", "시간", "거리", "운행 중",
-            "도착지 정보", "목적지 정보", "지도", "상세", "전체 경로",
+            "도착지 정보", "목적지 정보", "부근", "주변", "근처", "지도", "상세", "전체 경로",
             "카카오내비", "카카오 T", "카카오T", "카카오맵", "티맵"));
 
     private static final String[] SENTENCE_ENDINGS = {
@@ -155,12 +170,19 @@ final class Announcement {
         final String dest;
         /** The remaining time (e.g. "23분", "1시간 5분"), or null when it could not be read. */
         final String eta;
+        /** True when the screen says the destination is near or has been reached. */
+        final boolean arriving;
 
         Trip(boolean guidance, boolean pickup, String dest, String eta) {
+            this(guidance, pickup, dest, eta, false);
+        }
+
+        Trip(boolean guidance, boolean pickup, String dest, String eta, boolean arriving) {
             this.guidance = guidance;
             this.pickup = pickup;
             this.dest = dest;
             this.eta = eta;
+            this.arriving = arriving;
         }
 
         /** Dest when known; guidance to another destination is a different trip. Empty when unknown. */
@@ -178,9 +200,53 @@ final class Announcement {
         String eta = pickup ? null : extractEta(lines);
         if (pickup) return new Trip(false, true, null, null);
         boolean hasSignal = containsAny(lines, GUIDANCE_WORDS) || containsDistance(lines);
+        boolean arriving = isArriving(lines, eta);
         boolean guidance = (dest != null && eta != null)
-                || ((dest != null || eta != null) && hasSignal);
-        return new Trip(guidance, false, dest, eta);
+                || ((dest != null || eta != null) && hasSignal)
+                || arriving;
+        return new Trip(guidance, false, dest, eta, arriving);
+    }
+
+    /**
+     * True when the screen shows the destination is right ahead: a 2-minute or
+     * shorter remaining time, 0 minutes included, or an arrival cue.
+     */
+    static boolean isArriving(List<String> rawLines, String eta) {
+        List<String> lines = lines(rawLines);
+        if (eta != null && isNearArrivalEta(eta)) return true;
+        if (containsAny(lines, ARRIVAL_WORDS)) return true;
+        for (String line : lines) {
+            if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            int minutes = etaMinutes(line);
+            if (minutes >= 0 && minutes <= NEAR_ARRIVAL_MINUTES) return true;
+        }
+        return false;
+    }
+
+    /** True when a remaining time such as "2분" or "0분" is at most {@link #NEAR_ARRIVAL_MINUTES}. */
+    static boolean isNearArrivalEta(String eta) {
+        int minutes = etaMinutes(eta);
+        return minutes >= 0 && minutes <= NEAR_ARRIVAL_MINUTES;
+    }
+
+    /** The total minutes in a remaining time (0 included), or -1 when none reads. */
+    static int etaMinutes(String raw) {
+        String s = clean(raw);
+        if (s.isEmpty()) return -1;
+        if (s.startsWith("약")) s = s.substring(1).trim();
+        Matcher hm = ETA_HOUR_MIN.matcher(s);
+        if (hm.find()) {
+            int h = parseInt(hm.group(1));
+            int m = hm.group(2) == null ? 0 : parseInt(hm.group(2));
+            if (h < 0 || m < 0) return -1;
+            return h * 60 + m;
+        }
+        Matcher mm = ETA_MIN.matcher(s);
+        if (mm.find()) {
+            int m = parseInt(mm.group(1));
+            return m < 0 ? -1 : m;
+        }
+        return -1;
     }
 
     static List<String> lines(List<String> rawTexts) {
