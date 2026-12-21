@@ -360,8 +360,8 @@
     <string name="settings_announcement_arrival_title">Incluir aviso de llegada</string>
     <string name="settings_announcement_arrival_desc">Reproduce el aviso de llegada una vez cuando quedan 2 minutos o menos o la navegación muestra la llegada, al menos 3 minutos después del aviso de salida.</string>
     <string name="settings_announcement_delay_label">Retardo tras iniciar la guía (segundos)</string>
-    <string name="settings_announcement_delay_hint">90</string>
-    <string name="settings_announcement_delay_desc">Espera estos segundos tras iniciar la guía de ruta antes de avisar. Por defecto 90 segundos (1 min 30 s); de 5 a 1800.</string>
+    <string name="settings_announcement_delay_hint">60</string>
+    <string name="settings_announcement_delay_desc">Espera estos segundos tras iniciar la guía de ruta antes de avisar. Por defecto 60 segundos (1 min); de 5 a 1800.</string>
     <string name="settings_announcement_template_label">Texto del aviso (TTS)</string>
     <string name="settings_announcement_template_hint">Aviso a pasajeros…</string>
     <string name="settings_announcement_template_desc">Se usa cuando los archivos de voz incluidos están desactivados. {dest} se sustituye por el destino y {eta} por el tiempo restante. Si alguno no se puede leer, se reproduce un aviso predeterminado sin ellos.</string>

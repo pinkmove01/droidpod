@@ -51,7 +51,7 @@ final class Announcement {
             "승객님, 곧 목적지에 도착합니다. 잊으신 물건이 없는지 확인하시고 안전하게 내려 주세요. "
                     + "매일교통 박기사입니다. 감사합니다.";
 
-    static final int DEFAULT_DELAY_SECONDS = 90;
+    static final int DEFAULT_DELAY_SECONDS = 60;
     static final int MIN_DELAY_SECONDS = 5;
     static final int MAX_DELAY_SECONDS = 1800;
     static final int MAX_TEMPLATE_LEN = 1000;

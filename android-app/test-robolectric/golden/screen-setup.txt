@@ -418,8 +418,8 @@ ScrollView
             Switch "" color=#FFFFFFFF size=14 on desc="Include arrival announcement"
           View bg=#FF2A3038 top=16
           Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
-          Field "90" hint="90" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-          Text "After route guidance starts, waits this many seconds before announcing. Default 90 seconds (1 min 30 sec); 5 to 1800." color=#FF9AA4B0 size=12 top=6
+          Field "60" hint="60" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "After route guidance starts, waits this many seconds before announcing. Default 60 seconds (1 min); 5 to 1800." color=#FF9AA4B0 size=12 top=6
           Text "Announcement text (TTS)" color=#FF9AA4B0 size=13 top=12
           Field "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다." hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
           Text "Used when bundled voice files are off. {dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played." color=#FF9AA4B0 size=12 top=6

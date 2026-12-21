@@ -26,9 +26,9 @@ final class AnnouncementRulesTest {
     }
 
     private static void delay() {
-        Check.eq(90, Announcement.DEFAULT_DELAY_SECONDS, "the default delay is 90 seconds");
-        Check.eq(90, Announcement.normalizeDelaySeconds(0), "zero falls back to the default");
-        Check.eq(90, Announcement.normalizeDelaySeconds(-5), "negative falls back to the default");
+        Check.eq(60, Announcement.DEFAULT_DELAY_SECONDS, "the default delay is 60 seconds");
+        Check.eq(60, Announcement.normalizeDelaySeconds(0), "zero falls back to the default");
+        Check.eq(60, Announcement.normalizeDelaySeconds(-5), "negative falls back to the default");
         Check.eq(5, Announcement.normalizeDelaySeconds(1), "too short is raised");
         Check.eq(1800, Announcement.normalizeDelaySeconds(99999), "too long is lowered");
         Check.eq(120, Announcement.normalizeDelaySeconds(120), "a value in range is kept");

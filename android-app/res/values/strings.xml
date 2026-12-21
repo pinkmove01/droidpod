@@ -247,8 +247,8 @@
     <string name="settings_announcement_arrival_title">Include arrival announcement</string>
     <string name="settings_announcement_arrival_desc">Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 3 minutes after the departure announcement.</string>
     <string name="settings_announcement_delay_label">Delay after guidance starts (seconds)</string>
-    <string name="settings_announcement_delay_hint">90</string>
-    <string name="settings_announcement_delay_desc">After route guidance starts, waits this many seconds before announcing. Default 90 seconds (1 min 30 sec); 5 to 1800.</string>
+    <string name="settings_announcement_delay_hint">60</string>
+    <string name="settings_announcement_delay_desc">After route guidance starts, waits this many seconds before announcing. Default 60 seconds (1 min); 5 to 1800.</string>
     <string name="settings_announcement_template_label">Announcement text (TTS)</string>
     <string name="settings_announcement_template_hint">Passenger announcement…</string>
     <string name="settings_announcement_template_desc">Used when bundled voice files are off. {dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played.</string>

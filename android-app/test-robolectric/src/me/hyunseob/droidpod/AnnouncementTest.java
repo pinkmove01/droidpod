@@ -430,13 +430,13 @@ public class AnnouncementTest {
 
         s.tap("Passenger announcement").show("turning it on works with the default delay and text");
         assertTrue(Prefs.announcementEnabled(TestApp.app()));
-        assertEquals(90, Prefs.announcementDelaySeconds(TestApp.app()));
+        assertEquals(60, Prefs.announcementDelaySeconds(TestApp.app()));
         assertEquals(Announcement.DEFAULT_TEMPLATE, Prefs.announcementTemplate(TestApp.app()));
         assertTrue("the bundled voice is on by default", Prefs.announcementVoiceEnabled(TestApp.app()));
         assertTrue("the arrival announcement is on by default", Prefs.announcementArrivalEnabled(TestApp.app()));
 
         s.type(ANNOUNCEMENT_DELAY, " 3 ").tap("Save", 2).show("a delay below the minimum is refused");
-        assertEquals(90, Prefs.announcementDelaySeconds(TestApp.app()));
+        assertEquals(60, Prefs.announcementDelaySeconds(TestApp.app()));
 
         s.type(ANNOUNCEMENT_DELAY, " 120 ");
         s.type(ANNOUNCEMENT_TEMPLATE, "  {dest}까지 {eta} 걸려요  ");
