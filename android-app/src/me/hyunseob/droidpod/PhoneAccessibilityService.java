@@ -148,8 +148,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final long ANNOUNCE_RECHECK_MS = 3000L;
     /** After the departure played, how often the screen is checked for arrival cues. */
     private static final long ANNOUNCE_ARRIVAL_RECHECK_MS = 5000L;
-    /** How long the guidance screen must stay gone before a pending announcement is cancelled. */
-    private static final long ANNOUNCE_END_GRACE_MS = 2500L;
+    /**
+     * How long the guidance screen must stay gone before a pending announcement
+     * is cancelled and the trip is ended. Long enough that brief Kakao Navi
+     * popups, loading overlays, reroutes or quick screen switches within the
+     * same trip do not end and restart it.
+     */
+    private static final long ANNOUNCE_END_GRACE_MS = 20000L;
     private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
     private final Runnable announcementScan = this::runAnnouncementScan;
     private final Runnable announcementFire = this::fireAnnouncement;
@@ -481,11 +486,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
             return;
         }
         guidanceMissSince = 0L;
-        String key = trip.key();
-        if (key.isEmpty()) {
-            // An arrival screen may no longer show the destination; keep the trip it belongs to.
-            key = announcementTripKey.isEmpty() ? "session:" + pkg : announcementTripKey;
-        }
+        // One guidance session is one trip. Kakao Navi swaps its top turn banner
+        // through road-sign names ("우회전 391m 현동4길 방면", "우회전 2.8km 중리공단 방면")
+        // without ending the trip, so a destination text that changes mid-trip
+        // must not reset the departure or the arrival state. The trip is cleared
+        // only in endAnnouncementTrip() after guidance has genuinely been gone
+        // for ANNOUNCE_END_GRACE_MS.
+        String key = "session";
         if (!key.equals(announcementTripKey)) {
             cancelAnnouncementRun();
             announcementTripKey = key;

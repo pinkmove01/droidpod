@@ -235,7 +235,7 @@
     <string name="settings_announcement_voice_title">성우 음성 파일 사용 (기본)</string>
     <string name="settings_announcement_voice_desc">출발·하차 안내를 앱에 들어 있는 성우 음성 파일로 재생합니다. 끄면 아래 안내 문구를 TTS로 읽습니다.</string>
     <string name="settings_announcement_arrival_title">도착 전 하차 안내 포함</string>
-    <string name="settings_announcement_arrival_desc">남은 시간이 2분 이하이거나 목적지 부근·도착 안내가 화면이나 알림에 보이면, 출발 방송이 나온 뒤 3분이 지난 시점부터 하차 안내를 한 번 재생합니다.</string>
+    <string name="settings_announcement_arrival_desc">남은 시간이 2분 이하이거나 목적지 부근·도착 안내가 화면이나 알림에 보이면, 출발 방송이 나온 뒤 2분이 지난 시점부터 하차 안내를 한 번 재생합니다.</string>
     <string name="settings_announcement_delay_label">길 안내 시작 후 지연 (초)</string>
     <string name="settings_announcement_delay_hint">60</string>
     <string name="settings_announcement_delay_desc">길 안내가 시작된 뒤 이 시간이 지나면 방송합니다. 기본 60초(1분), 5~1800초.</string>

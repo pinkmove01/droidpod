@@ -58,7 +58,7 @@ final class Announcement {
     static final int MAX_DEST_LEN = 30;
     static final int MAX_ETA_HOURS = 48;
     /** The arrival announcement is held back this long after the departure announcement. */
-    static final int ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS = 180;
+    static final int ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS = 120;
     /** A remaining time at or under this many minutes counts as nearing the destination. */
     static final int NEAR_ARRIVAL_MINUTES = 2;
 
@@ -101,7 +101,6 @@ final class Announcement {
     private static final Pattern UNTIL_PATTERN = Pattern.compile("^(.+?)\\s*까지(?:\\s|$|[.,!?~])");
     private static final Pattern TOWARD_PATTERN = Pattern.compile(
             "^(.+?)(?:으로|로)\\s*(?:이동|안내|출발|가는|가요|가기|향합니다|향해)");
-    private static final Pattern DIRECTION_PATTERN = Pattern.compile("^(.+?)\\s*방면");
 
     private static final Set<String> GENERIC = new HashSet<>(Arrays.asList(
             "목적지", "도착지", "도착", "도착 예정", "도착예정", "도착 예정 시간", "출발지", "출발",
@@ -290,7 +289,12 @@ final class Announcement {
 
     /** The destination to announce, or null when no line holds one cleanly. */
     static String extractDestination(List<String> rawLines) {
-        List<String> lines = lines(rawLines);
+        // A turn-by-turn road sign such as "우회전 391m 현동4길 방면" or
+        // "우회전 2.8km 중리공단 방면" is a direction, never the trip destination.
+        List<String> lines = new ArrayList<>();
+        for (String line : lines(rawLines)) {
+            if (!isDirectionLine(line)) lines.add(line);
+        }
         // 1) An explicit 목적지 / 도착지 label, with the value on the same line or the next one.
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
@@ -313,12 +317,11 @@ final class Announcement {
                 if (c != null) return c;
             }
         }
-        // 3) "창원역까지", "창원역으로 안내 시작", "창원역 방면".
+        // 3) "창원역까지", "창원역으로 안내 시작".
         for (String line : lines) {
             if (mentionsPickup(line)) continue;
             String c = matchGroup(UNTIL_PATTERN, line);
             if (c == null) c = matchGroup(TOWARD_PATTERN, line);
-            if (c == null) c = matchGroup(DIRECTION_PATTERN, line);
             c = cleanDestination(c);
             if (c != null) return c;
         }
@@ -334,6 +337,11 @@ final class Announcement {
             if (c != null) return c;
         }
         return null;
+    }
+
+    /** A turn banner line such as "우회전 391m 현동4길 방면": a road sign, not a destination. */
+    private static boolean isDirectionLine(String line) {
+        return line.contains("방면");
     }
 
     private static boolean isGuidanceLine(String line) {
@@ -436,7 +444,9 @@ final class Announcement {
         }
         for (String line : lines) {
             if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
-            if (line.contains(":")) continue; // a clock such as "오후 3:20 도착"
+            // Kakao Navi shows the clock, the distance and the remaining time on one
+            // line ("오후 12:46 3.6km 6분 남음"), so a clock does not rule the line
+            // out; etaFrom itself only reads a time with 분 or 시간 ("15:20" is not one).
             String eta = etaFrom(line);
             if (eta != null) return eta;
         }

@@ -138,12 +138,12 @@ public class AnnouncementTest {
         idle(95_000);
         assertEquals("the same trip is announced only once", 1, engine.bundled.size());
 
-        // Guidance ends (back to the Navi home screen) ...
+        // Guidance ends (back to the Navi home screen) and stays gone for the grace period ...
         a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
         a.service.onAccessibilityEvent(event(NAVI));
-        idle(3_500);
+        idle(21_000);
 
         // ... and a new trip to the same place is announced again.
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
@@ -219,6 +219,8 @@ public class AnnouncementTest {
         idle(500);
         assertEquals("still within the grace period", BridgeState.get().announcementScheduledAt > 0L, true);
         idle(3_500);
+        assertEquals("still within the 20-second grace period", BridgeState.get().announcementScheduledAt > 0L, true);
+        idle(18_000);
         assertEquals("the schedule is cancelled once guidance is gone", 0L, BridgeState.get().announcementScheduledAt);
         idle(65_000);
         assertTrue("nothing is spoken", engine.spoken.isEmpty());
@@ -233,28 +235,75 @@ public class AnnouncementTest {
     }
 
     @Test
-    public void aDifferentDestinationReplacesThePendingAnnouncement() {
+    public void aChangedRoadSignMidTripDoesNotRestartTheTrip() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", textScreen(NAVI,
+                "우회전 391m 현동4길 방면", "오후 12:46 3.6km 6분 남음"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("the road sign screen is guidance", BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("the 방면 banner is not taken as the destination", "", BridgeState.get().announcementScheduledDest);
+        assertEquals("the remaining time still reads", "6분", BridgeState.get().announcementScheduledEta);
+        idle(11_000);
+        assertEquals("the departure voice plays once", 1, engine.bundled.size());
+
+        // The top banner changes to another road sign mid-trip.
+        a.clear().app("Kakao Navi", textScreen(NAVI,
+                "우회전 2.8km 중리공단 방면", "오후 12:48 2.1km 5분 남음"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("no new announcement is scheduled for the changed banner",
+                0L, BridgeState.get().announcementScheduledAt);
+        idle(20_000);
+        assertEquals("the departure is not played again", 1, engine.bundled.size());
+
+        // Near the destination the arrival voice plays, still within the same trip.
+        a.clear().app("Kakao Navi", textScreen(NAVI,
+                "우회전 300m 다이소 마산삼계점 방면", "오후 12:52 200m 2분 남음"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("the arrival is held back until two minutes after departure", 1, engine.bundled.size());
+        idle(90_000);
+        assertEquals("still held back before two minutes have passed", 1, engine.bundled.size());
+        idle(12_000);
+        assertEquals("the arrival voice plays once for the same trip", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+    }
+
+    @Test
+    public void briefPopupDoesNotEndTheTrip() {
         A11y a = new A11y();
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
-        Prefs.saveAnnouncement(TestApp.app(), true, 50, Announcement.DEFAULT_TEMPLATE, false, true);
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
 
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        assertEquals("창원역", BridgeState.get().announcementScheduledDest);
-        idle(40_000);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
 
-        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "35분"));
+        // A short popup or loading screen hides the guidance for a few seconds.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "경로를 다시 계산하는 중"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
-        assertEquals("35분", BridgeState.get().announcementScheduledEta);
-
-        // The old deadline passes without speaking; the new one does speak.
+        idle(8_000);
+        // Guidance comes back before the 20-second grace period is over.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "10분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
         idle(15_000);
-        assertEquals(0, engine.spoken.size());
-        idle(36_000);
-        assertEquals(1, engine.spoken.size());
-        assertTrue(engine.spoken.get(0).contains("마산역"));
+        assertEquals("the brief popup did not schedule a second departure",
+                0L, BridgeState.get().announcementScheduledAt);
+        assertEquals("and did not play the departure again", 1, engine.bundled.size());
+
+        // The trip is still the same one, so the arrival voice plays after two minutes.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(100_000);
+        assertEquals("the arrival still plays for the same trip", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
     }
 
     @Test
@@ -308,7 +357,7 @@ public class AnnouncementTest {
     }
 
     @Test
-    public void playsArrivalVoiceOnceAfterThreeMinutes() {
+    public void playsArrivalVoiceOnceAfterTwoMinutes() {
         A11y a = new A11y();
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
         Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
@@ -323,11 +372,11 @@ public class AnnouncementTest {
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        assertEquals("the arrival is held back for three minutes", 1, engine.bundled.size());
-        idle(170_000);
-        assertEquals("still held back before three minutes have passed", 1, engine.bundled.size());
+        assertEquals("the arrival is held back for two minutes", 1, engine.bundled.size());
+        idle(110_000);
+        assertEquals("still held back before two minutes have passed", 1, engine.bundled.size());
         idle(12_000);
-        assertEquals("the arrival voice plays after three minutes", 2, engine.bundled.size());
+        assertEquals("the arrival voice plays after two minutes", 2, engine.bundled.size());
         assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
         assertEquals("창원역", BridgeState.get().announcementLastDest);
         assertEquals("", BridgeState.get().announcementLastEta);
@@ -337,12 +386,12 @@ public class AnnouncementTest {
         idle(20_000);
         assertEquals("the arrival is played only once per trip", 2, engine.bundled.size());
 
-        // Guidance ends ...
+        // Guidance ends and stays gone for the grace period ...
         a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
         a.service.onAccessibilityEvent(event(NAVI));
-        idle(3_500);
+        idle(21_000);
 
         // ... and a new trip gets its own departure and arrival announcements.
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
@@ -353,7 +402,7 @@ public class AnnouncementTest {
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "1분"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        idle(183_000);
+        idle(125_000);
         assertEquals("and its own arrival voice", 4, engine.bundled.size());
         assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(3));
     }
@@ -367,7 +416,7 @@ public class AnnouncementTest {
         idle(500);
         idle(11_000);
         assertEquals(1, engine.bundled.size());
-        idle(181_000);
+        idle(121_000);
         assertEquals("a 10-minute screen never triggers the arrival", 1, engine.bundled.size());
 
         a.clear().app("Kakao Navi", textScreen(NAVI, "목적지 부근", "창원역", "남은 거리 200m"));
@@ -409,7 +458,7 @@ public class AnnouncementTest {
         a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        idle(182_000);
+        idle(122_000);
         assertEquals(2, engine.spoken.size());
         assertEquals(Announcement.DEFAULT_ARRIVAL_TEMPLATE, engine.spoken.get(1));
         assertTrue(engine.bundled.isEmpty());

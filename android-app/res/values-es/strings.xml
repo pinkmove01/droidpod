@@ -358,7 +358,7 @@
     <string name="settings_announcement_voice_title">Usar archivos de voz incluidos (predeterminado)</string>
     <string name="settings_announcement_voice_desc">Reproduce las grabaciones de voz incluidas para la salida y la llegada. Desactívalo para leer el texto de abajo con síntesis de voz (TTS).</string>
     <string name="settings_announcement_arrival_title">Incluir aviso de llegada</string>
-    <string name="settings_announcement_arrival_desc">Reproduce el aviso de llegada una vez cuando quedan 2 minutos o menos o la navegación muestra la llegada, al menos 3 minutos después del aviso de salida.</string>
+    <string name="settings_announcement_arrival_desc">Reproduce el aviso de llegada una vez cuando quedan 2 minutos o menos o la navegación muestra la llegada, al menos 2 minutos después del aviso de salida.</string>
     <string name="settings_announcement_delay_label">Retardo tras iniciar la guía (segundos)</string>
     <string name="settings_announcement_delay_hint">60</string>
     <string name="settings_announcement_delay_desc">Espera estos segundos tras iniciar la guía de ruta antes de avisar. Por defecto 60 segundos (1 min); de 5 a 1800.</string>

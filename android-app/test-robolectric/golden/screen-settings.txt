@@ -89,7 +89,7 @@ ScrollView
           LinearLayout top=12
             LinearLayout
               Text "Include arrival announcement" color=#FFF1F3F5 size=14
-              Text "Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 3 minutes after the departure announcement." color=#FF9AA4B0 size=12 top=2
+              Text "Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 2 minutes after the departure announcement." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Include arrival announcement"
           View bg=#FF2A3038 top=16
           Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
@@ -516,7 +516,7 @@ ScrollView
 -           LinearLayout top=12
 -             LinearLayout
 -               Text "Include arrival announcement" color=#FFF1F3F5 size=14
--               Text "Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 3 minutes after the departure announcement." color=#FF9AA4B0 size=12 top=2
+-               Text "Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 2 minutes after the departure announcement." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 on desc="Include arrival announcement"
 -           View bg=#FF2A3038 top=16
 -           Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14

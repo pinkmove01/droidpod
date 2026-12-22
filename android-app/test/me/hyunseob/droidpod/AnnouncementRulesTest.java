@@ -2,6 +2,7 @@ package me.hyunseob.droidpod;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 /** The plain-Java rules of the automatic passenger announcement. */
 final class AnnouncementRulesTest {
@@ -90,6 +91,12 @@ final class AnnouncementRulesTest {
         Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 거리 12.3km", "23분")),
                 "a pure value line");
         Check.eq(null, Announcement.extractEta(Arrays.asList("도착 15:20")), "a clock is not a remaining time");
+        Check.eq("6분", Announcement.extractEta(Arrays.asList("오후 12:46 3.6km 6분 남음")),
+                "Kakao Navi's clock, distance and remaining time on one line");
+        Check.eq("2분", Announcement.extractEta(Arrays.asList("오후 12:52 300m 2분 남음")),
+                "a near-arrival Kakao Navi status line still reads its time");
+        Check.eq(null, Announcement.extractEta(Arrays.asList("오후 3:20 도착")),
+                "a clock without a remaining time is still refused");
         Check.eq(null, Announcement.extractEta(Arrays.asList("손님까지 3분")), "the passenger's pick-up time is not used");
         Check.eq(null, Announcement.extractEta(Arrays.asList("", "   ")), "nothing to read");
         Check.eq("23분", Announcement.extractEta(Arrays.asList("남은 시간", "23분", "1시간 5분")),
@@ -123,8 +130,18 @@ final class AnnouncementRulesTest {
                 "the …까지 form");
         Check.eq("창원역", Announcement.extractDestination(Arrays.asList("창원역으로 안내 시작")),
                 "the …으로 안내 form");
-        Check.eq("마산합포구청", Announcement.extractDestination(Arrays.asList("마산합포구청 방면")),
-                "the … 방면 form");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("마산합포구청 방면")),
+                "a … 방면 road sign is not a destination");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("우회전 391m 현동4길 방면")),
+                "a Kakao Navi turn banner is not a destination");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("우회전 2.8km 중리공단 방면")),
+                "a Kakao Navi turn banner is not a destination");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList(
+                        "우회전 391m 현동4길 방면", "남은 시간", "23분")),
+                "a road sign beside a guidance label is still not a destination");
+        Check.eq("창원역", Announcement.extractDestination(Arrays.asList(
+                        "우회전 391m 현동4길 방면", "목적지", "창원역")),
+                "the 목적지 label still names the destination beside a road sign");
         Check.eq(null, Announcement.extractDestination(Arrays.asList("손님 위치까지")),
                 "pick-up guidance is never a destination");
     }
@@ -174,6 +191,19 @@ final class AnnouncementRulesTest {
         Check.that(multiline.guidance, "one node holding several lines is read too");
         Check.eq("창원역", multiline.dest, "destination from a multi-line node");
         Check.eq("1시간 5분", multiline.eta, "time from a multi-line node");
+
+        Announcement.Trip kakaoNavi = Announcement.analyze(Arrays.asList(
+                "우회전 391m 현동4길 방면", "오후 12:46 3.6km 6분 남음"));
+        Check.that(kakaoNavi.guidance, "a Kakao Navi turn banner with the status line is guidance");
+        Check.eq(null, kakaoNavi.dest, "the 방면 road sign is not read as the destination");
+        Check.eq("6분", kakaoNavi.eta, "the remaining time is read from the status line");
+        Check.that(!kakaoNavi.arriving, "6 minutes is not arriving");
+
+        Announcement.Trip roadSignChange = Announcement.analyze(Arrays.asList(
+                "우회전 2.8km 중리공단 방면", "오후 12:48 2.1km 5분 남음"));
+        Check.that(roadSignChange.guidance, "a changed road sign keeps the guidance");
+        Check.eq(null, roadSignChange.dest, "with no destination taken from the new road sign");
+        Check.eq("5분", roadSignChange.eta, "and the remaining time still reads");
     }
 
     private static void arrival() {
@@ -188,8 +218,23 @@ final class AnnouncementRulesTest {
         Check.eq(2, Announcement.etaMinutes("약 2분"), "minutes parse");
         Check.eq(65, Announcement.etaMinutes("1시간 5분"), "hours and minutes parse");
         Check.eq(-1, Announcement.etaMinutes("곧"), "a word has no minutes");
-        Check.eq(180, Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS, "arrival waits three minutes");
+        Check.eq(120, Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS, "arrival waits two minutes");
         Check.eq(2, Announcement.NEAR_ARRIVAL_MINUTES, "near is two minutes");
+
+        for (String line : new String[]{"2분 남음", "1분 남음", "0분 남음",
+                "오후 12:52 300m 2분 남음", "오후 12:52 3.6km 1분 남음", "오후 12:52 300m 0분 남음"}) {
+            List<String> lines = Collections.singletonList(line);
+            Check.that(Announcement.isArriving(lines, Announcement.extractEta(lines)),
+                    "\"" + line + "\" counts as arriving");
+            Check.that(Announcement.analyze(lines).arriving,
+                    "\"" + line + "\" is arriving on its own");
+            Check.that(Announcement.analyze(lines).guidance,
+                    "\"" + line + "\" keeps the trip alive");
+        }
+        Check.that(Announcement.isArriving(Collections.singletonList("목적지 부근"), null),
+                "목적지 부근 counts as arriving");
+        Check.that(Announcement.analyze(Collections.singletonList("목적지 부근")).arriving,
+                "목적지 부근 is arriving on its own");
 
         Announcement.Trip near = Announcement.analyze(Arrays.asList(
                 "창원역", "남은 시간", "2분", "남은 거리", "300m"));
