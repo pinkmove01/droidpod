@@ -230,9 +230,9 @@
 
     <!-- Settings: 乘客播报（自动 TTS） -->
     <string name="settings_announcement_title">乘客播报（语音）</string>
-    <string name="settings_announcement_desc">在 Kakao Navi 或 Kakao T 司机端开始前往目的地的路线导航时，延迟后播放内置出发语音，接近目的地时播放下车语音。</string>
+    <string name="settings_announcement_desc">在 Kakao Navi、Kakao T 司机端、TMAP 或 Naver Map 开始前往目的地的路线导航时，延迟后播放内置出发语音，接近目的地时播放下车语音。</string>
     <string name="settings_announcement_switch_title">乘客播报</string>
-    <string name="settings_announcement_switch_desc">无障碍服务开启期间监视 Kakao Navi（com.locnall.KimGiSa）和 Kakao T 司机端（com.kakao.taxi.driver）。前往接乘客的导航会被忽略。</string>
+    <string name="settings_announcement_switch_desc">无障碍服务开启期间监视 Kakao Navi（com.locnall.KimGiSa）、Kakao T 司机端（com.kakao.taxi.driver）、TMAP（com.skt.tmap.ku）和 Naver Map（com.nhn.android.nmap）。前往接乘客的导航会被忽略。</string>
     <string name="settings_announcement_voice_title">使用内置语音文件（默认）</string>
     <string name="settings_announcement_voice_desc">用应用内置的录音播放出发和到达提示。关闭后将用 TTS 朗读下方文本。</string>
     <string name="settings_announcement_arrival_title">包含到达前下车提示</string>
@@ -248,7 +248,7 @@
     <string name="announcement_badge_off">关闭</string>
     <string name="announcement_badge_on">开启</string>
     <string name="announcement_status_off">已关闭。开启乘客播报后，路线导航开始时会播放播报。</string>
-    <string name="announcement_status_idle">等待中。Kakao Navi 或 Kakao T 司机端开始路线导航时就会播报。</string>
+    <string name="announcement_status_idle">等待中。Kakao Navi、Kakao T 司机端、TMAP 或 Naver Map 开始路线导航时就会播报。</string>
     <string name="announcement_status_scheduled">已预约播报：%1$s · %2$s</string>
     <string name="announcement_status_last">上次播报：%1$s · %2$s</string>
     <string name="announcement_summary_default">默认内容</string>

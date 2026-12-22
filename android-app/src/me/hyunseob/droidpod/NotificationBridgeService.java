@@ -227,7 +227,14 @@ public class NotificationBridgeService extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn != null) {
             trackShown(sbn);
-            PhoneAccessibilityService.notifyAnnouncementNotification(sbn.getPackageName());
+            String pkg = sbn.getPackageName();
+            PhoneAccessibilityService.notifyAnnouncementNotification(pkg);
+            // Kakao Navi's "안전운전 주행 중" notice marks a route change or the end
+            // of guidance; the announcer checks whether the trip has run long enough.
+            if (Announcement.isTargetPackage(pkg)
+                    && Announcement.looksLikeSafeDrivingOnly(new ArrayList<>(textsOf(sbn)))) {
+                PhoneAccessibilityService.notifyAnnouncementSafeDriving(pkg);
+            }
             JSONObject recorded = recordNotification(sbn);
             signalAck(sbn.getKey(), "updated");
             // Only a notification that arrives now is pushed. The ones replayed

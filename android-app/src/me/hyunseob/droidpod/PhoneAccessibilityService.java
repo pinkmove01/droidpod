@@ -169,6 +169,15 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final long ANNOUNCE_NEW_TRIP_CONFIRM_MS = 5000L;
     /** While another app is in front or after arrival, how often an active trip is rechecked. */
     private static final long ANNOUNCE_ACTIVE_RECHECK_MS = 5000L;
+    /**
+     * Kakao Navi switches its notification to "안전운전 주행 중" when the route
+     * changes or guidance ends (and back to "길안내 주행 중" for the new route).
+     * Right at the start of guidance it also flickers through the same words for
+     * about 0.2 seconds, so a trip younger than this is not reset by it.
+     */
+    private static final long ANNOUNCE_SAFE_DRIVING_START_GUARD_MS = 5000L;
+    /** After a safe-driving reset, how long to wait before looking for the new route. */
+    private static final long ANNOUNCE_SAFE_DRIVING_RECHECK_MS = 500L;
     private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
     private final Runnable announcementScan = this::runAnnouncementScan;
     private final Runnable announcementFire = this::fireAnnouncement;
@@ -178,6 +187,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile String announcementTripKey = "";
     private volatile String announcementTripPackage = "";
     private volatile String announcementTripDest = "";
+    /** When the current trip was first seen (uptime), or 0 before it has. */
+    private volatile long announcementTripStartedAt;
     private volatile boolean announcementScheduled;
     private volatile boolean announcementDone;
     /** When the departure announcement started playing (uptime), or 0 before it has. */
@@ -499,6 +510,14 @@ public class PhoneAccessibilityService extends AccessibilityService {
             texts = new ArrayList<>(texts);
             texts.addAll(notices);
         }
+        // The navigation app keeps its "안전운전 주행 중" notification when the
+        // route changes or guidance ends. Once the trip has run for a while
+        // that notice ends it at once, so the next destination starts fresh.
+        if (Announcement.looksLikeSafeDrivingOnly(notices) && canResetOnSafeDriving(t)) {
+            endAnnouncementTrip();
+            postAnnouncementScan(ANNOUNCE_SAFE_DRIVING_RECHECK_MS);
+            return;
+        }
         Announcement.Trip trip = Announcement.analyze(texts);
         if (!trip.guidance || trip.pickup) {
             onGuidanceMissing(t);
@@ -527,6 +546,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (!key.equals(announcementTripKey)) {
             cancelAnnouncementRun();
             announcementTripKey = key;
+            announcementTripStartedAt = t;
             announcementDone = false;
             announcementArrivalDone = false;
             announcementDepartureAt = 0L;
@@ -613,6 +633,12 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (tripPkg.isEmpty()) return;
         List<String> notices = collectAnnouncementNotificationTexts(tripPkg);
         if (!notices.isEmpty()) announcementNoticesSeen = true;
+        // "안전운전 주행 중" alone is the navigation app's route-change / end notice.
+        if (Announcement.looksLikeSafeDrivingOnly(notices) && canResetOnSafeDriving(t)) {
+            endAnnouncementTrip();
+            postAnnouncementScan(ANNOUNCE_SAFE_DRIVING_RECHECK_MS);
+            return;
+        }
         if (!Announcement.looksLikeActiveGuidance(notices)) {
             // An empty shade only means guidance ended if this trip's notification
             // was seen before; without notification access nothing is known.
@@ -656,6 +682,33 @@ public class PhoneAccessibilityService extends AccessibilityService {
     static void notifyAnnouncementNotification(String pkg) {
         PhoneAccessibilityService ax = instance;
         if (ax != null) ax.scheduleAnnouncementNotificationScan(pkg);
+    }
+
+    /**
+     * Called by the notification listener when a watched app posts a notification
+     * showing only its safe-driving notice ("안전운전 주행 중"). Once the trip
+     * has been running for a few seconds that ends the trip immediately, so the
+     * next destination, or the changed route, gets its own departure announcement.
+     */
+    static void notifyAnnouncementSafeDriving(String pkg) {
+        PhoneAccessibilityService ax = instance;
+        if (ax != null) ax.onAnnouncementSafeDriving(pkg);
+    }
+
+    private void onAnnouncementSafeDriving(String pkg) {
+        if (!Prefs.announcementEnabled(this)) return;
+        if (!Announcement.isTargetPackage(pkg)) return;
+        long t = now();
+        if (!canResetOnSafeDriving(t)) return;
+        Log.i(ANNOUNCE_TAG, "safe-driving notification ended the trip");
+        endAnnouncementTrip();
+        postAnnouncementScan(ANNOUNCE_SAFE_DRIVING_RECHECK_MS);
+    }
+
+    /** True when a safe-driving notice may end the current trip (not right at its start). */
+    private boolean canResetOnSafeDriving(long t) {
+        if (announcementTripKey.isEmpty()) return false;
+        return t - announcementTripStartedAt >= ANNOUNCE_SAFE_DRIVING_START_GUARD_MS;
     }
 
     /** The topmost app window, preferring the active then the focused one. */
@@ -806,6 +859,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         announcementTripKey = "";
         announcementTripPackage = "";
         announcementTripDest = "";
+        announcementTripStartedAt = 0L;
         announcementDone = false;
         announcementDepartureAt = 0L;
         announcementArrivalDone = false;

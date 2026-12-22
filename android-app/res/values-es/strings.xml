@@ -352,9 +352,9 @@
 
     <!-- Settings: Aviso a pasajeros (TTS automático) -->
     <string name="settings_announcement_title">Aviso a pasajeros (voz)</string>
-    <string name="settings_announcement_desc">Cuando empieza la guía de ruta a un destino en Kakao Navi o Kakao T Driver, reproduce la voz de salida incluida tras el retardo y la voz de llegada al acercarse al destino.</string>
+    <string name="settings_announcement_desc">Cuando empieza la guía de ruta a un destino en Kakao Navi, Kakao T Driver, TMAP o Naver Map, reproduce la voz de salida incluida tras el retardo y la voz de llegada al acercarse al destino.</string>
     <string name="settings_announcement_switch_title">Aviso a pasajeros</string>
-    <string name="settings_announcement_switch_desc">Vigila Kakao Navi (com.locnall.KimGiSa) y Kakao T Driver (com.kakao.taxi.driver) mientras el servicio de accesibilidad está activo. La guía para recoger a un pasajero se ignora.</string>
+    <string name="settings_announcement_switch_desc">Vigila Kakao Navi (com.locnall.KimGiSa), Kakao T Driver (com.kakao.taxi.driver), TMAP (com.skt.tmap.ku) y Naver Map (com.nhn.android.nmap) mientras el servicio de accesibilidad está activo. La guía para recoger a un pasajero se ignora.</string>
     <string name="settings_announcement_voice_title">Usar archivos de voz incluidos (predeterminado)</string>
     <string name="settings_announcement_voice_desc">Reproduce las grabaciones de voz incluidas para la salida y la llegada. Desactívalo para leer el texto de abajo con síntesis de voz (TTS).</string>
     <string name="settings_announcement_arrival_title">Incluir aviso de llegada</string>
@@ -370,7 +370,7 @@
     <string name="announcement_badge_off">Desactivado</string>
     <string name="announcement_badge_on">Activado</string>
     <string name="announcement_status_off">Desactivado. Activa Aviso a pasajeros para reproducir el aviso al iniciar la guía de ruta.</string>
-    <string name="announcement_status_idle">En espera. La guía de ruta en Kakao Navi o Kakao T Driver activará el aviso.</string>
+    <string name="announcement_status_idle">En espera. La guía de ruta en Kakao Navi, Kakao T Driver, TMAP o Naver Map activará el aviso.</string>
     <string name="announcement_status_scheduled">Aviso programado: %1$s · %2$s</string>
     <string name="announcement_status_last">Último aviso: %1$s · %2$s</string>
     <string name="announcement_summary_default">Texto predeterminado</string>

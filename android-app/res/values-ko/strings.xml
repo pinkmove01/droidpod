@@ -229,9 +229,9 @@
 
     <!-- Settings: 승객 안내방송 (자동 TTS) -->
     <string name="settings_announcement_title">승객 안내방송 (성우 음성)</string>
-    <string name="settings_announcement_desc">카카오내비·카카오 T 기사용에서 목적지 길 안내가 시작되면 지연 시간 뒤에 기본 출발 안내방송을 재생하고, 목적지에 가까워지면 하차 안내방송을 재생합니다.</string>
+    <string name="settings_announcement_desc">카카오내비·카카오 T 기사용·티맵·네이버지도에서 목적지 길 안내가 시작되면 지연 시간 뒤에 기본 출발 안내방송을 재생하고, 목적지에 가까워지면 하차 안내방송을 재생합니다.</string>
     <string name="settings_announcement_switch_title">승객 안내방송</string>
-    <string name="settings_announcement_switch_desc">접근성 서비스가 켜져 있는 동안 카카오내비(com.locnall.KimGiSa)와 카카오 T 기사용(com.kakao.taxi.driver)을 살펴봅니다. 손님을 태우러 가는 안내는 건너뜁니다.</string>
+    <string name="settings_announcement_switch_desc">접근성 서비스가 켜져 있는 동안 카카오내비(com.locnall.KimGiSa)·카카오 T 기사용(com.kakao.taxi.driver)·티맵(com.skt.tmap.ku)·네이버지도(com.nhn.android.nmap)를 살펴봅니다. 손님을 태우러 가는 안내는 건너뜁니다.</string>
     <string name="settings_announcement_voice_title">성우 음성 파일 사용 (기본)</string>
     <string name="settings_announcement_voice_desc">출발·하차 안내를 앱에 들어 있는 성우 음성 파일로 재생합니다. 끄면 아래 안내 문구를 TTS로 읽습니다.</string>
     <string name="settings_announcement_arrival_title">도착 전 하차 안내 포함</string>
@@ -247,7 +247,7 @@
     <string name="announcement_badge_off">꺼짐</string>
     <string name="announcement_badge_on">켜짐</string>
     <string name="announcement_status_off">꺼짐. 승객 안내방송을 켜면 길 안내가 시작될 때 안내방송을 재생합니다.</string>
-    <string name="announcement_status_idle">대기 중. 카카오내비·카카오 T 기사용에서 길 안내가 시작되기를 기다립니다.</string>
+    <string name="announcement_status_idle">대기 중. 카카오내비·카카오 T 기사용·티맵·네이버지도에서 길 안내가 시작되기를 기다립니다.</string>
     <string name="announcement_status_scheduled">방송 예약됨: %1$s · %2$s</string>
     <string name="announcement_status_last">마지막 방송: %1$s · %2$s</string>
     <string name="announcement_summary_default">기본 문구</string>

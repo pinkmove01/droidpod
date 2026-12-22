@@ -239,9 +239,9 @@
 
     <!-- Settings: Passenger announcement (auto TTS) -->
     <string name="settings_announcement_title">Passenger announcement (voice)</string>
-    <string name="settings_announcement_desc">When route guidance to a destination starts in Kakao Navi or Kakao T Driver, plays the built-in departure voice after the delay, and the arrival voice when nearing the destination.</string>
+    <string name="settings_announcement_desc">When route guidance to a destination starts in Kakao Navi, Kakao T Driver, TMAP or Naver Map, plays the built-in departure voice after the delay, and the arrival voice when nearing the destination.</string>
     <string name="settings_announcement_switch_title">Passenger announcement</string>
-    <string name="settings_announcement_switch_desc">Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped.</string>
+    <string name="settings_announcement_switch_desc">Watches Kakao Navi (com.locnall.KimGiSa), Kakao T Driver (com.kakao.taxi.driver), TMAP (com.skt.tmap.ku) and Naver Map (com.nhn.android.nmap) while the accessibility service is on. Guidance to pick up a passenger is skipped.</string>
     <string name="settings_announcement_voice_title">Use bundled voice files (default)</string>
     <string name="settings_announcement_voice_desc">Plays the studio voice recordings included in the app for departure and arrival. Turn off to read the text below with text-to-speech instead.</string>
     <string name="settings_announcement_arrival_title">Include arrival announcement</string>
@@ -257,7 +257,7 @@
     <string name="announcement_badge_off">Off</string>
     <string name="announcement_badge_on">On</string>
     <string name="announcement_status_off">Off. Turn on Passenger announcement to play it after route guidance starts.</string>
-    <string name="announcement_status_idle">Waiting. Route guidance in Kakao Navi or Kakao T Driver will trigger the announcement.</string>
+    <string name="announcement_status_idle">Waiting. Route guidance in Kakao Navi, Kakao T Driver, TMAP or Naver Map will trigger the announcement.</string>
     <string name="announcement_status_scheduled">Announcement scheduled: %1$s · %2$s</string>
     <string name="announcement_status_last">Last announcement: %1$s · %2$s</string>
     <string name="announcement_summary_default">Default text</string>

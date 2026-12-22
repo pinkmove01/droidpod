@@ -15,16 +15,23 @@ final class AnnouncementRulesTest {
         analyze();
         arrival();
         afterArrival();
+        safeDriving();
+        otherNavApps();
     }
 
     private static void targets() {
         Check.that(Announcement.isTargetPackage(Announcement.KAKAO_NAVI), "Kakao Navi is watched");
         Check.that(Announcement.isTargetPackage(Announcement.KAKAO_T_DRIVER), "Kakao T Driver is watched");
+        Check.that(Announcement.isTargetPackage(Announcement.TMAP), "TMAP is watched");
+        Check.that(Announcement.isTargetPackage(Announcement.NAVER_MAP), "Naver Map is watched");
         Check.that(!Announcement.isTargetPackage("com.kakao.talk"), "KakaoTalk is not");
+        Check.that(!Announcement.isTargetPackage("com.nhn.android.nmap.other"), "another Naver package is not");
         Check.that(!Announcement.isTargetPackage(""), "an empty package is not");
         Check.that(!Announcement.isTargetPackage(null), "null is not");
         Check.eq("com.locnall.KimGiSa", Announcement.KAKAO_NAVI, "the Kakao Navi package name");
         Check.eq("com.kakao.taxi.driver", Announcement.KAKAO_T_DRIVER, "the Kakao T Driver package name");
+        Check.eq("com.skt.tmap.ku", Announcement.TMAP, "the TMAP package name");
+        Check.eq("com.nhn.android.nmap", Announcement.NAVER_MAP, "the Naver Map package name");
     }
 
     private static void delay() {
@@ -315,5 +322,58 @@ final class AnnouncementRulesTest {
         Check.that(!Announcement.looksLikeActiveGuidance(Arrays.asList(
                         "손님 위치", "남은 시간", "3분")),
                 "pick-up guidance is never active destination guidance");
+    }
+
+    private static void safeDriving() {
+        Check.that(Announcement.looksLikeSafeDrivingOnly(Arrays.asList(
+                        "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "안전운전 주행 중 alone is the safe-driving notice");
+        Check.that(!Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "the safe-driving notice is not active guidance");
+        Check.that(!Announcement.looksLikeSafeDrivingOnly(Arrays.asList(
+                        "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "길안내 주행 중 is not the safe-driving notice");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "길안내 주행 중 is active guidance");
+        Check.that(!Announcement.looksLikeSafeDrivingOnly(Arrays.asList(
+                        "안전운전 주행 중", "남은 시간 23분")),
+                "a notice with a remaining time is still active guidance");
+        Check.that(!Announcement.looksLikeSafeDrivingOnly(Arrays.asList(
+                        "안전운전 주행 중", "길안내 주행 중")),
+                "safe driving beside 길안내 is not only safe driving");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "안전운전 주행 중", "길안내 주행 중")),
+                "safe driving beside 길안내 is still active guidance");
+        Check.that(!Announcement.looksLikeSafeDrivingOnly(Collections.<String>emptyList()),
+                "no notice is not the safe-driving notice");
+    }
+
+    private static void otherNavApps() {
+        Announcement.Trip tmap = Announcement.analyze(Arrays.asList(
+                "남은 시간", "23분", "남은 거리", "12.3 km", "도착 예정 오후 3:20"));
+        Check.that(tmap.guidance, "a TMAP guidance screen is guidance");
+        Check.eq("23분", tmap.eta, "the TMAP remaining time reads");
+        Check.that(Announcement.analyze(Arrays.asList("목적지 도착", "남은 거리 200m")).arriving,
+                "TMAP 목적지 도착 is arriving");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList("티맵", "주행 중")),
+                "a TMAP notification saying 주행 중 is active guidance");
+
+        Announcement.Trip naver = Announcement.analyze(Arrays.asList(
+                "목적지", "창원역", "남은 시간 15분", "남은 거리 8.1km"));
+        Check.that(naver.guidance, "a Naver Map guidance screen is guidance");
+        Check.eq("창원역", naver.dest, "the Naver Map destination reads");
+        Check.eq("15분", naver.eta, "the Naver Map remaining time reads");
+        Check.that(Announcement.analyze(Arrays.asList("곧 도착", "창원역")).arriving,
+                "Naver Map 곧 도착 is arriving");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList("네이버 지도", "경로 안내 중")),
+                "a Naver Map notification saying 경로 안내 중 is active guidance");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("네이버 지도", "남은 시간", "15분")),
+                "the Naver Map app name is not a destination");
+        Check.eq(null, Announcement.extractDestination(Arrays.asList("TMAP", "남은 시간", "15분")),
+                "the TMAP app name is not a destination");
+        Check.eq("23분", Announcement.extractEta(Arrays.asList("소요 시간", "23분")),
+                "a 소요 시간 label reads the remaining time");
     }
 }

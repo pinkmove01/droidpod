@@ -27,8 +27,12 @@ final class Announcement {
     static final String KAKAO_T_DRIVER = "com.kakao.taxi.driver";
     /** 카카오내비. */
     static final String KAKAO_NAVI = "com.locnall.KimGiSa";
+    /** 티맵 (TMAP). */
+    static final String TMAP = "com.skt.tmap.ku";
+    /** 네이버지도 (Naver Map). */
+    static final String NAVER_MAP = "com.nhn.android.nmap";
     private static final List<String> TARGET_PACKAGES =
-            Collections.unmodifiableList(Arrays.asList(KAKAO_T_DRIVER, KAKAO_NAVI));
+            Collections.unmodifiableList(Arrays.asList(KAKAO_T_DRIVER, KAKAO_NAVI, TMAP, NAVER_MAP));
 
     static final String PLACEHOLDER_DEST = "{dest}";
     static final String PLACEHOLDER_ETA = "{eta}";
@@ -69,6 +73,15 @@ final class Announcement {
         "안내 중", "안내중", "주행 중", "주행중", "운행 중", "운행중"
     };
 
+    /**
+     * Kakao Navi's notice while safe-driving mode is on: it is posted when
+     * guidance ends or the route changes. It also contains "주행 중", so it
+     * must be told apart from the active guidance wording above.
+     */
+    private static final String[] SAFE_DRIVING_WORDS = {
+        "안전운전 주행", "안전운전주행", "안전운전 중", "안전운전중"
+    };
+
     /** Words that mark guidance toward the passenger's pick-up point, not the destination. */
     private static final String[] PICKUP_WORDS = {
         "손님 위치", "손님위치", "승객 위치", "승객위치", "손님 계신", "손님계신", "손님까지",
@@ -80,19 +93,21 @@ final class Announcement {
     private static final String[] GUIDANCE_WORDS = {
         "남은 시간", "남은시간", "남은 거리", "남은거리", "도착 예정", "도착예정",
         "도착 시간", "도착시간", "안내 시작", "안내시작", "경로 안내", "경로안내",
-        "길 안내", "길안내", "목적지", "도착지", "예상 소요", "예상소요"
+        "길 안내", "길안내", "목적지", "도착지", "예상 소요", "예상소요",
+        "소요 시간", "소요시간", "예상 도착", "예상도착"
     };
 
     /** What a navigation screen shows when the destination is right ahead. */
     private static final String[] ARRIVAL_WORDS = {
         "목적지 부근", "목적지에 도착", "목적지 도착", "도착지 부근", "도착지에 도착",
-        "도착했습니다", "곧 도착", "곧 목적지", "잠시 후 도착", "목적지까지 얼마 안"
+        "도착했습니다", "곧 도착", "곧 목적지", "잠시 후 도착", "목적지까지 얼마 안",
+        "도착 임박", "도착임박"
     };
 
     /** Labels right before the remaining time. */
     private static final String[] ETA_LABELS = {
         "남은 시간", "남은시간", "도착 예정", "도착예정", "도착 시간", "도착시간",
-        "예상 소요", "예상소요", "남은 소요", "남은소요"
+        "예상 소요", "예상소요", "남은 소요", "남은소요", "소요 시간", "소요시간"
     };
 
     private static final Pattern ETA_HOUR_MIN = Pattern.compile("(\\d{1,2})\\s*시간(?:\\s*(\\d{1,2})\\s*분)?");
@@ -114,7 +129,8 @@ final class Announcement {
             "손님", "손님 위치", "현재 위치", "위치", "안내", "안내 시작", "경로", "경로 안내",
             "길 안내", "남은 시간", "남은 거리", "예상 소요 시간", "시간", "거리", "운행 중",
             "도착지 정보", "목적지 정보", "부근", "주변", "근처", "지도", "상세", "전체 경로",
-            "카카오내비", "카카오 T", "카카오T", "카카오맵", "티맵"));
+            "카카오내비", "카카오 T", "카카오T", "카카오맵", "티맵",
+            "네이버지도", "네이버 지도", "네이버내비", "TMAP", "Tmap", "T map"));
 
     private static final String[] SENTENCE_ENDINGS = {
         "니다.", "니다", "세요", "습니다", "합니다", "이다", "있다", "한다"
@@ -245,10 +261,37 @@ final class Announcement {
      * wording that only appears while it is guiding.
      */
     static boolean looksLikeActiveGuidance(List<String> rawTexts) {
-        Trip t = analyze(rawTexts);
+        List<String> lines = lines(rawTexts);
+        Trip t = analyze(lines);
         if (t.pickup) return false;
         if (t.guidance) return true;
-        return containsAny(lines(rawTexts), ACTIVE_GUIDANCE_WORDS);
+        // "안전운전 주행 중" also contains "주행 중"; with nothing else it is not guidance.
+        if (looksLikeSafeDrivingOnly(lines)) return false;
+        return containsAny(lines, ACTIVE_GUIDANCE_WORDS);
+    }
+
+    /**
+     * True when the texts show only the safe-driving notice ("안전운전 주행 중") —
+     * posted when a route changes or guidance ends — and no destination guidance.
+     */
+    static boolean looksLikeSafeDrivingOnly(List<String> rawTexts) {
+        List<String> lines = lines(rawTexts);
+        if (!containsAny(lines, SAFE_DRIVING_WORDS)) return false;
+        Trip t = analyze(lines);
+        if (t.pickup || t.guidance) return false;
+        for (String line : lines) {
+            if (mentionsSafeDriving(line)) continue;
+            if (containsAny(Collections.singletonList(line), ACTIVE_GUIDANCE_WORDS)) return false;
+            if (isGuidanceLine(line) || containsDistance(Collections.singletonList(line))) return false;
+        }
+        return true;
+    }
+
+    private static boolean mentionsSafeDriving(String line) {
+        for (String w : SAFE_DRIVING_WORDS) {
+            if (line.contains(w)) return true;
+        }
+        return false;
     }
 
     /** True when a remaining time such as "2분" or "0분" is at most {@link #NEAR_ARRIVAL_MINUTES}. */

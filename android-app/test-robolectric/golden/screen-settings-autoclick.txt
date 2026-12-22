@@ -74,11 +74,11 @@ ScrollView
           LinearLayout
             Text "Passenger announcement (voice)" color=#FFF1F3F5 size=16
             Text "Off" color=#FF9AA4B0 size=12
-          Text "When route guidance to a destination starts in Kakao Navi or Kakao T Driver, plays the built-in departure voice after the delay, and the arrival voice when nearing the destination." color=#FF9AA4B0 size=12 top=4
+          Text "When route guidance to a destination starts in Kakao Navi, Kakao T Driver, TMAP or Naver Map, plays the built-in departure voice after the delay, and the arrival voice when nearing the destination." color=#FF9AA4B0 size=12 top=4
           LinearLayout top=14
             LinearLayout
               Text "Passenger announcement" color=#FFF1F3F5 size=14
-              Text "Watches Kakao Navi (com.locnall.KimGiSa) and Kakao T Driver (com.kakao.taxi.driver) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+              Text "Watches Kakao Navi (com.locnall.KimGiSa), Kakao T Driver (com.kakao.taxi.driver), TMAP (com.skt.tmap.ku) and Naver Map (com.nhn.android.nmap) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
           View bg=#FF2A3038 top=16
           LinearLayout top=14

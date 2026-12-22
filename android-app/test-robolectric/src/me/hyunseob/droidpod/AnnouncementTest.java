@@ -14,6 +14,7 @@ import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Before;
@@ -103,8 +104,13 @@ public class AnnouncementTest {
 
     /** A notification Kakao Navi posts while it is guiding. */
     private static StatusBarNotification naviNotification(int id, String text) {
+        return naviNotification(id, "카카오내비", text);
+    }
+
+    /** A notification Kakao Navi posts with a given title (길안내 주행 중 / 안전운전 주행 중). */
+    private static StatusBarNotification naviNotification(int id, String title, String text) {
         Notification n = new Notification.Builder(TestApp.app(), "c")
-                .setContentTitle("카카오내비").setContentText(text).build();
+                .setContentTitle(title).setContentText(text).build();
         return new StatusBarNotification(NAVI, NAVI, id, null, 10100 + id, 1, 0, n,
                 UserHandle.getUserHandleForUid(Process.myUid()), 1_765_500_000_000L + id);
     }
@@ -489,6 +495,143 @@ public class AnnouncementTest {
         assertEquals("the same trip still plays its arrival voice", 2, engine.bundled.size());
         assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
         PhoneAccessibilityService.instance = null;
+    }
+
+    @Test
+    public void routeChangeViaSafeDrivingNotificationResetsTrip() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        // Trip 1 starts. Within 0.2s Kakao Navi flickers 길안내 → 안전운전 → 길안내;
+        // that burst at guidance start is not a route change and is ignored.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        listener.onNotificationPosted(naviNotification(3, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        long due = BridgeState.get().announcementScheduledAt;
+        assertTrue("trip 1 is scheduled", due > 0L);
+        idle(100);
+        listener.onNotificationPosted(naviNotification(3, "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        idle(10);
+        listener.onNotificationPosted(naviNotification(3, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        idle(600);
+        assertEquals("the start burst keeps the same scheduled trip",
+                due, BridgeState.get().announcementScheduledAt);
+        idle(10_000);
+        assertEquals("the departure plays once", 1, engine.bundled.size());
+
+        // 90 seconds after the trip started the driver changes the destination before arriving.
+        idle(80_000);
+        // Kakao Navi posts 안전운전 주행 중, then 길안내 주행 중 for the new route.
+        listener.onNotificationPosted(naviNotification(3, "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        idle(20);
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        listener.onNotificationPosted(naviNotification(3, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(1_000);
+        assertTrue("the safe-driving notice reset the trip, so the new destination is scheduled",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        assertEquals("15분", BridgeState.get().announcementScheduledEta);
+        idle(11_000);
+        assertEquals("the second destination plays its own departure voice",
+                2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(1));
+        PhoneAccessibilityService.instance = null;
+    }
+
+    @Test
+    public void burstSafeDrivingWithinStartWindowDoesNotResetTrip() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        listener.onNotificationPosted(naviNotification(3, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        long scheduledAt = BridgeState.get().announcementScheduledAt;
+        assertTrue("the trip is scheduled", scheduledAt > 0L);
+
+        // Within the start window (well under 5 seconds) Kakao Navi briefly shows 안전운전 주행 중.
+        idle(100);
+        listener.onNotificationPosted(naviNotification(3, "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        idle(10);
+        assertEquals("the start-window burst does not drop the pending schedule",
+                scheduledAt, BridgeState.get().announcementScheduledAt);
+        listener.onNotificationPosted(naviNotification(3, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        idle(600);
+        assertEquals("and does not cancel or reschedule the trip",
+                scheduledAt, BridgeState.get().announcementScheduledAt);
+        assertEquals("창원역", BridgeState.get().announcementScheduledDest);
+
+        idle(10_000);
+        assertEquals("the departure plays once", 1, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(0));
+        PhoneAccessibilityService.instance = null;
+    }
+
+    @Test
+    public void tmapAndNaverMapRecognizedAsTargetPackages() {
+        assertTrue("TMAP is watched", Announcement.isTargetPackage(Announcement.TMAP));
+        assertTrue("Naver Map is watched", Announcement.isTargetPackage(Announcement.NAVER_MAP));
+        assertEquals("com.skt.tmap.ku", Announcement.TMAP);
+        assertEquals("com.nhn.android.nmap", Announcement.NAVER_MAP);
+
+        // The guidance and arrival wording the two apps typically show is understood.
+        Announcement.Trip tmap = Announcement.analyze(Arrays.asList(
+                "남은 시간", "23분", "남은 거리", "12.3 km", "도착 예정 오후 3:20"));
+        assertTrue("a TMAP guidance screen is guidance", tmap.guidance);
+        assertEquals("23분", tmap.eta);
+        assertTrue("a TMAP arrival screen is arriving",
+                Announcement.analyze(Arrays.asList("목적지 도착", "남은 거리 200m")).arriving);
+        assertTrue("a TMAP notification saying 주행 중 is active guidance",
+                Announcement.looksLikeActiveGuidance(Arrays.asList("티맵", "주행 중")));
+
+        Announcement.Trip naver = Announcement.analyze(Arrays.asList(
+                "목적지", "창원역", "남은 시간 15분", "남은 거리 8.1km"));
+        assertTrue("a Naver Map guidance screen is guidance", naver.guidance);
+        assertEquals("창원역", naver.dest);
+        assertEquals("15분", naver.eta);
+        assertTrue("a Naver Map 곧 도착 screen is arriving",
+                Announcement.analyze(Arrays.asList("곧 도착", "창원역")).arriving);
+        assertTrue("a Naver Map notification saying 경로 안내 중 is active guidance",
+                Announcement.looksLikeActiveGuidance(Arrays.asList("네이버 지도", "경로 안내 중")));
+
+        // Both packages drive the announcer end to end.
+        A11y a = new A11y();
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.clear().app("TMAP", textScreen(Announcement.TMAP,
+                "남은 시간", "23분", "남은 거리", "12.3 km"));
+        a.service.onAccessibilityEvent(event(Announcement.TMAP));
+        idle(500);
+        assertTrue("TMAP guidance schedules the announcement",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("23분", BridgeState.get().announcementScheduledEta);
+        idle(11_000);
+        assertEquals("TMAP plays the departure voice", 1, engine.bundled.size());
+
+        // End the TMAP trip: its home screen stays up for the 20-second grace.
+        a.clear().app("TMAP", textScreen(Announcement.TMAP, "목적지를 검색하세요"));
+        a.service.onAccessibilityEvent(event(Announcement.TMAP));
+        idle(500);
+        idle(21_000);
+
+        a.clear().app("Naver Map", textScreen(Announcement.NAVER_MAP,
+                "목적지", "창원역", "남은 시간", "15분", "남은 거리", "8.1 km"));
+        a.service.onAccessibilityEvent(event(Announcement.NAVER_MAP));
+        idle(500);
+        assertTrue("Naver Map guidance schedules the announcement",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("창원역", BridgeState.get().announcementScheduledDest);
+        assertEquals("15분", BridgeState.get().announcementScheduledEta);
+        idle(11_000);
+        assertEquals("Naver Map plays the departure voice", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(1));
     }
 
     @Test
