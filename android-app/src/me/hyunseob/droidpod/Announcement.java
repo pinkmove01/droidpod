@@ -61,6 +61,13 @@ final class Announcement {
     static final int ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS = 120;
     /** A remaining time at or under this many minutes counts as nearing the destination. */
     static final int NEAR_ARRIVAL_MINUTES = 2;
+    /** Above this many minutes, a screen seen after arrival is clearly a new trip (2~3분 jitter is tolerated). */
+    static final int BEYOND_ARRIVAL_MINUTES = NEAR_ARRIVAL_MINUTES + 1;
+
+    /** Wording a navigation notification uses only while it is still guiding. */
+    private static final String[] ACTIVE_GUIDANCE_WORDS = {
+        "안내 중", "안내중", "주행 중", "주행중", "운행 중", "운행중"
+    };
 
     /** Words that mark guidance toward the passenger's pick-up point, not the destination. */
     private static final String[] PICKUP_WORDS = {
@@ -220,6 +227,28 @@ final class Announcement {
             if (minutes >= 0 && minutes <= NEAR_ARRIVAL_MINUTES) return true;
         }
         return false;
+    }
+
+    /**
+     * True when the route screen clearly belongs to a new trip after the
+     * arrival announcement already played: it is no longer arriving and the
+     * remaining time is above the 2~3 minute red-light jitter range.
+     */
+    static boolean isClearlyBeyondArrival(Trip trip) {
+        if (trip == null || trip.pickup || trip.arriving) return false;
+        return etaMinutes(trip.eta) > BEYOND_ARRIVAL_MINUTES;
+    }
+
+    /**
+     * True when texts (typically a navigation app's own notification) show
+     * that route guidance is still running: a full guidance reading, or
+     * wording that only appears while it is guiding.
+     */
+    static boolean looksLikeActiveGuidance(List<String> rawTexts) {
+        Trip t = analyze(rawTexts);
+        if (t.pickup) return false;
+        if (t.guidance) return true;
+        return containsAny(lines(rawTexts), ACTIVE_GUIDANCE_WORDS);
     }
 
     /** True when a remaining time such as "2분" or "0분" is at most {@link #NEAR_ARRIVAL_MINUTES}. */

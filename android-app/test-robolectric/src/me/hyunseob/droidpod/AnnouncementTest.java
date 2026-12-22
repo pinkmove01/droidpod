@@ -5,9 +5,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Notification;
 import android.content.Context;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.Process;
+import android.os.UserHandle;
+import android.service.notification.StatusBarNotification;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,6 +99,14 @@ public class AnnouncementTest {
             y += 40;
         }
         return root;
+    }
+
+    /** A notification Kakao Navi posts while it is guiding. */
+    private static StatusBarNotification naviNotification(int id, String text) {
+        Notification n = new Notification.Builder(TestApp.app(), "c")
+                .setContentTitle("카카오내비").setContentText(text).build();
+        return new StatusBarNotification(NAVI, NAVI, id, null, 10100 + id, 1, 0, n,
+                UserHandle.getUserHandleForUid(Process.myUid()), 1_765_500_000_000L + id);
     }
 
     // ---- the announcer
@@ -304,6 +316,179 @@ public class AnnouncementTest {
         idle(100_000);
         assertEquals("the arrival still plays for the same trip", 2, engine.bundled.size());
         assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+    }
+
+    @Test
+    public void secondTripAfterArrivalAnnouncesDeparture() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        // Trip 1: the departure plays after the delay.
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(0));
+
+        // Two minutes later the arrival cue shows up and the arrival voice plays.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(121_000);
+        assertEquals("trip 1 plays departure and arrival", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+
+        // The guidance screen goes away for only 5 seconds, far less than the 20-second grace.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(5_000);
+
+        // Trip 2: a new destination is scheduled and plays its own departure voice.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("trip 2 is scheduled after a short gap following arrival",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        idle(11_000);
+        assertEquals("trip 2 plays its own departure voice", 3, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(2));
+    }
+
+    @Test
+    public void secondTripStartingDirectlyAfterArrivalAnnouncesDeparture() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(121_000);
+        assertEquals(2, engine.bundled.size());
+
+        // A new destination appears right away with 15 minutes left: clearly not arrival jitter.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(6_500);
+        assertTrue("a clearly non-arriving screen for 5 seconds counts as the next trip",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        idle(11_000);
+        assertEquals(3, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(2));
+    }
+
+    @Test
+    public void arrivalRedLightJitterDoesNotRestartTheTrip() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(121_000);
+        assertEquals(2, engine.bundled.size());
+
+        // At a red light the remaining time flickers between 2 and 3 minutes: still the same trip.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "3분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(6_000);
+        assertEquals("3 minutes is not a new trip", 0L, BridgeState.get().announcementScheduledAt);
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(6_000);
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "3분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(6_000);
+        assertEquals("the red-light jitter never schedules another departure",
+                0L, BridgeState.get().announcementScheduledAt);
+        assertEquals("and never replays the departure", 2, engine.bundled.size());
+    }
+
+    @Test
+    public void secondTripAfterLeavingNavAppAndEndingGuidanceAnnouncesDeparture() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        // Trip 1 in Kakao Navi, with its active guidance notification up.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        StatusBarNotification notif = naviNotification(1, "창원역까지 23분 남음");
+        listener.onNotificationPosted(notif);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+
+        // The driver switches to another app and guidance ends: the navigation notification goes away.
+        a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+        listener.onNotificationRemoved(notif);
+        idle(500);
+        idle(30_000);
+
+        // Opening Kakao Navi again with a new destination starts a new trip.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("the background trip ended, so the second destination is scheduled",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        idle(11_000);
+        assertEquals("the second trip plays its own departure voice", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(1));
+        PhoneAccessibilityService.instance = null;
+    }
+
+    @Test
+    public void leavingNavAppWhileGuidanceNotificationRemainsDoesNotResetTrip() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        StatusBarNotification notif = naviNotification(2, "창원역까지 23분 남음");
+        listener.onNotificationPosted(notif);
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+
+        // Another app for longer than the 20-second grace, while the navigation notification stays up.
+        a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+        idle(500);
+        idle(30_000);
+        assertEquals("no new departure while in another app", 1, engine.bundled.size());
+
+        // Back to the same guidance screen: the trip was kept, so nothing is replayed.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(15_000);
+        assertEquals("returning to the same trip does not schedule another departure",
+                0L, BridgeState.get().announcementScheduledAt);
+        assertEquals(1, engine.bundled.size());
+
+        // And the same trip still gets its arrival announcement after the holdback.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(80_000);
+        assertEquals("the same trip still plays its arrival voice", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+        PhoneAccessibilityService.instance = null;
     }
 
     @Test

@@ -14,6 +14,7 @@ final class AnnouncementRulesTest {
         destination();
         analyze();
         arrival();
+        afterArrival();
     }
 
     private static void targets() {
@@ -274,5 +275,45 @@ final class AnnouncementRulesTest {
 
         Check.that(Announcement.DEFAULT_ARRIVAL_TEMPLATE.contains("도착"),
                 "the TTS arrival text talks about arriving");
+    }
+
+    private static void afterArrival() {
+        Check.eq(3, Announcement.BEYOND_ARRIVAL_MINUTES, "3 minutes is the top of the red-light jitter range");
+
+        Announcement.Trip next = Announcement.analyze(Arrays.asList(
+                "마산역", "남은 시간", "15분", "남은 거리", "8.1km"));
+        Check.that(Announcement.isClearlyBeyondArrival(next), "15 minutes is clearly a new trip after arrival");
+        Announcement.Trip four = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "4분", "남은 거리", "1.2km"));
+        Check.that(Announcement.isClearlyBeyondArrival(four), "4 minutes is beyond the arrival jitter range");
+        Announcement.Trip three = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "3분", "남은 거리", "900m"));
+        Check.that(!Announcement.isClearlyBeyondArrival(three), "3 minutes at a red light is not a new trip");
+        Announcement.Trip two = Announcement.analyze(Arrays.asList(
+                "창원역", "남은 시간", "2분", "남은 거리", "300m"));
+        Check.that(!Announcement.isClearlyBeyondArrival(two), "an arriving screen is the same trip");
+        Check.that(!Announcement.isClearlyBeyondArrival(Announcement.analyze(Arrays.asList("목적지 부근"))),
+                "an arrival cue is the same trip");
+        Check.that(!Announcement.isClearlyBeyondArrival(Announcement.analyze(Arrays.asList("창원역"))),
+                "a screen with no remaining time decides nothing");
+        Check.that(!Announcement.isClearlyBeyondArrival(null), "nothing decides nothing");
+
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "카카오내비", "창원역까지 15분 남음")),
+                "a navigation notification with destination and time is active guidance");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "카카오내비", "남은 시간 23분")),
+                "a notification with only the remaining time is active guidance");
+        Check.that(Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "카카오내비", "경로 안내 중")),
+                "a notification that only says guidance is running is active guidance");
+        Check.that(!Announcement.looksLikeActiveGuidance(Collections.<String>emptyList()),
+                "no notification is not active guidance");
+        Check.that(!Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "카카오내비", "새로운 기능을 만나보세요")),
+                "an unrelated notification is not active guidance");
+        Check.that(!Announcement.looksLikeActiveGuidance(Arrays.asList(
+                        "손님 위치", "남은 시간", "3분")),
+                "pick-up guidance is never active destination guidance");
     }
 }

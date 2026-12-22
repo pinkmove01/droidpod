@@ -155,6 +155,20 @@ public class PhoneAccessibilityService extends AccessibilityService {
      * same trip do not end and restart it.
      */
     private static final long ANNOUNCE_END_GRACE_MS = 20000L;
+    /**
+     * Once the arrival announcement has played, guidance disappearing for this
+     * short while ends the trip, so a quick next destination is announced again.
+     */
+    private static final long ANNOUNCE_END_GRACE_AFTER_ARRIVAL_MS = 4000L;
+    /**
+     * After the arrival announcement, how long a clearly non-arriving route
+     * screen (remaining time well above the arrival threshold) must stay
+     * before it counts as the next trip. A red-light jitter between 2 and 3
+     * minutes never crosses it.
+     */
+    private static final long ANNOUNCE_NEW_TRIP_CONFIRM_MS = 5000L;
+    /** While another app is in front or after arrival, how often an active trip is rechecked. */
+    private static final long ANNOUNCE_ACTIVE_RECHECK_MS = 5000L;
     private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
     private final Runnable announcementScan = this::runAnnouncementScan;
     private final Runnable announcementFire = this::fireAnnouncement;
@@ -169,6 +183,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
     /** When the departure announcement started playing (uptime), or 0 before it has. */
     private volatile long announcementDepartureAt;
     private volatile boolean announcementArrivalDone;
+    /** First time after the arrival announcement that a clearly non-arriving route screen was seen. */
+    private volatile long postArrivalNonArrivingSince;
+    /** True once the navigation app has posted a notification during this trip. */
+    private volatile boolean announcementNoticesSeen;
     private volatile String announcementPendingText = "";
     private volatile String announcementPendingDest = "";
     private volatile String announcementPendingEta = "";
@@ -466,10 +484,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
         AccessibilityWindowInfo win = activeAppWindow(ws);
         String pkg = win == null ? null : windowPackage(win);
         if (win == null || !Announcement.isTargetPackage(pkg)) {
-            // Another app is in front; guidance may still be running, so nothing
-            // is decided here. Only the navigation app's own notifications can
-            // settle an arrival.
-            checkNotificationArrival(t);
+            // Another app is in front; guidance may still be running. The
+            // navigation app's own notifications decide whether the trip is
+            // still alive or has ended, and keep a periodic recheck going.
+            onAnnouncementInBackground(t);
             return;
         }
         AccessibilityNodeInfo root = win.getRoot();
@@ -477,6 +495,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         List<String> texts = collectAnnouncementTexts(root);
         List<String> notices = collectAnnouncementNotificationTexts(pkg);
         if (!notices.isEmpty()) {
+            announcementNoticesSeen = true;
             texts = new ArrayList<>(texts);
             texts.addAll(notices);
         }
@@ -486,6 +505,18 @@ public class PhoneAccessibilityService extends AccessibilityService {
             return;
         }
         guidanceMissSince = 0L;
+        // After the arrival announcement, a clearly non-arriving route screen
+        // that stays for a short confirmation window is the next destination.
+        // (A red light changing 2↔3 minutes does not qualify and keeps the trip.)
+        if (announcementArrivalDone) {
+            if (!Announcement.isClearlyBeyondArrival(trip)) {
+                postArrivalNonArrivingSince = 0L;
+            } else if (postArrivalNonArrivingSince == 0L) {
+                postArrivalNonArrivingSince = t;
+            } else if (t - postArrivalNonArrivingSince >= ANNOUNCE_NEW_TRIP_CONFIRM_MS) {
+                endAnnouncementTrip();
+            }
+        }
         // One guidance session is one trip. Kakao Navi swaps its top turn banner
         // through road-sign names ("우회전 391m 현동4길 방면", "우회전 2.8km 중리공단 방면")
         // without ending the trip, so a destination text that changes mid-trip
@@ -500,6 +531,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
             announcementArrivalDone = false;
             announcementDepartureAt = 0L;
             announcementTripDest = "";
+            postArrivalNonArrivingSince = 0L;
+            announcementNoticesSeen = false;
         }
         announcementTripPackage = pkg;
         if (trip.dest != null && !trip.dest.isEmpty()) announcementTripDest = trip.dest;
@@ -508,15 +541,23 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
         if (trip.arriving) maybePlayArrival(trip, t);
         // Keep looking while the departure is pending, or an arrival is still
-        // expected after the departure announcement has played.
+        // expected after the departure announcement has played, or (after the
+        // arrival) the trip may end or a new destination may start.
         boolean watchingArrival = announcementDone && !announcementArrivalDone
                 && Prefs.announcementArrivalEnabled(this);
-        if (announcementScheduled || watchingArrival) {
-            long wait = watchingArrival ? ANNOUNCE_ARRIVAL_RECHECK_MS : ANNOUNCE_RECHECK_MS;
-            if (watchingArrival && announcementDepartureAt > 0L) {
-                long remaining = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L
-                        - (t - announcementDepartureAt);
-                if (remaining > 0L && remaining + 100L < wait) wait = remaining + 100L;
+        if (announcementScheduled || (announcementDone && !announcementTripKey.isEmpty())) {
+            long wait;
+            if (watchingArrival) {
+                wait = ANNOUNCE_ARRIVAL_RECHECK_MS;
+                if (announcementDepartureAt > 0L) {
+                    long remaining = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L
+                            - (t - announcementDepartureAt);
+                    if (remaining > 0L && remaining + 100L < wait) wait = remaining + 100L;
+                }
+            } else if (announcementScheduled) {
+                wait = ANNOUNCE_RECHECK_MS;
+            } else {
+                wait = ANNOUNCE_ACTIVE_RECHECK_MS;
             }
             postAnnouncementScan(wait);
         }
@@ -557,29 +598,51 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** With another app in front, only the navigation app's notifications can show the arrival. */
-    private void checkNotificationArrival(long t) {
-        if (announcementTripKey.isEmpty() || announcementTripPackage.isEmpty()) return;
-        if (!Prefs.announcementArrivalEnabled(this)) return;
-        if (announcementArrivalDone || !announcementDone || announcementDepartureAt <= 0L) return;
-        long required = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L;
-        long elapsed = t - announcementDepartureAt;
-        if (elapsed < required) {
-            postAnnouncementScan(required - elapsed + 100L);
+    /**
+     * Another app (or no app window) is in front. Guidance may still be running,
+     * so only the navigation app's own notifications are read: while they show
+     * active guidance the same trip continues (a brief look at AppMeter or
+     * Kakao T does not end it). Once they show no guidance for the grace
+     * period the trip is ended, so the next destination is announced again,
+     * even though no accessibility events come from the navigation app while
+     * another app is in front.
+     */
+    private void onAnnouncementInBackground(long t) {
+        if (announcementTripKey.isEmpty() && !announcementScheduled && !announcementDone) return;
+        String tripPkg = announcementTripPackage;
+        if (tripPkg.isEmpty()) return;
+        List<String> notices = collectAnnouncementNotificationTexts(tripPkg);
+        if (!notices.isEmpty()) announcementNoticesSeen = true;
+        if (!Announcement.looksLikeActiveGuidance(notices)) {
+            // An empty shade only means guidance ended if this trip's notification
+            // was seen before; without notification access nothing is known.
+            if (!announcementNoticesSeen) return;
+            onGuidanceMissing(t);
             return;
         }
-        List<String> notices = collectAnnouncementNotificationTexts(announcementTripPackage);
-        if (notices.isEmpty()) return;
-        Announcement.Trip trip = Announcement.analyze(notices);
-        if (trip.arriving && !trip.pickup) maybePlayArrival(trip, t);
+        guidanceMissSince = 0L;
+        postArrivalNonArrivingSince = 0L;
+        if (Prefs.announcementArrivalEnabled(this) && !announcementArrivalDone
+                && announcementDone && announcementDepartureAt > 0L) {
+            long required = Announcement.ARRIVAL_MIN_AFTER_DEPARTURE_SECONDS * 1000L;
+            long elapsed = t - announcementDepartureAt;
+            if (elapsed >= required) {
+                Announcement.Trip trip = Announcement.analyze(notices);
+                if (trip.arriving && !trip.pickup) maybePlayArrival(trip, t);
+                postAnnouncementScan(ANNOUNCE_ACTIVE_RECHECK_MS);
+            } else {
+                postAnnouncementScan(Math.min(ANNOUNCE_ACTIVE_RECHECK_MS, required - elapsed + 100L));
+            }
+        } else {
+            postAnnouncementScan(ANNOUNCE_ACTIVE_RECHECK_MS);
+        }
     }
 
     /** A notification from a watched navigation app arrived; let the announcer look again. */
     private void scheduleAnnouncementNotificationScan(String pkg) {
         if (!Announcement.isTargetPackage(pkg)) return;
         if (!Prefs.announcementEnabled(this)) return;
-        if (!Prefs.announcementArrivalEnabled(this)) return;
-        if (announcementTripKey.isEmpty() || announcementArrivalDone) return;
+        if (announcementTripKey.isEmpty() && !announcementScheduled && !announcementDone) return;
         long t = now();
         long wait = ANNOUNCE_DEBOUNCE_MS;
         long since = t - lastAnnouncementScanAt;
@@ -647,16 +710,19 @@ public class PhoneAccessibilityService extends AccessibilityService {
         return out;
     }
 
-    /** A scan of the navigation app that shows no destination guidance. */
+    /** A scan of the navigation app (or a background check) that shows no destination guidance. */
     private void onGuidanceMissing(long t) {
         if (announcementTripKey.isEmpty() && !announcementScheduled && !announcementDone) return;
+        postArrivalNonArrivingSince = 0L;
         if (guidanceMissSince == 0L) guidanceMissSince = t;
+        long grace = announcementArrivalDone
+                ? ANNOUNCE_END_GRACE_AFTER_ARRIVAL_MS : ANNOUNCE_END_GRACE_MS;
         long missedFor = t - guidanceMissSince;
-        if (missedFor >= ANNOUNCE_END_GRACE_MS) {
+        if (missedFor >= grace) {
             endAnnouncementTrip();
             return;
         }
-        postAnnouncementScan(Math.min(ANNOUNCE_RECHECK_MS, ANNOUNCE_END_GRACE_MS - missedFor + 50L));
+        postAnnouncementScan(Math.min(ANNOUNCE_RECHECK_MS, grace - missedFor + 50L));
     }
 
     private void scheduleAnnouncement(Announcement.Trip trip) {
@@ -744,6 +810,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
         announcementDepartureAt = 0L;
         announcementArrivalDone = false;
         guidanceMissSince = 0L;
+        postArrivalNonArrivingSince = 0L;
+        announcementNoticesSeen = false;
     }
 
     /** The owner turned the switch off: drop whatever was scheduled and stop a playing announcement. */

@@ -248,6 +248,8 @@ public class NotificationBridgeService extends NotificationListenerService {
                 pushed.remove(sbn.getKey());
             }
             signalAck(sbn.getKey(), "removed");
+            // A navigation notification going away may mean guidance ended; let the announcer look.
+            PhoneAccessibilityService.notifyAnnouncementNotification(sbn.getPackageName());
         }
     }
 
