@@ -104,6 +104,40 @@ final class Announcement {
         "도착 임박", "도착임박"
     };
 
+    /**
+     * Wording that only shows once guidance to the destination has ended: the
+     * arrival review and the post-arrival home card ("지난 길 안내는 어떠셨나요?").
+     * "길 안내" sits inside these questions, so without this they would look
+     * like a live guidance label and start another trip.
+     */
+    private static final String[] REVIEW_WORDS = {
+        "어떠셨나요", "어땠나요", "지난 길 안내", "지난 길안내", "이번 길안내", "이번 길 안내",
+        "길 안내는 어떠셨", "길안내는 어떠셨", "안내를 종료합니다", "운행을 종료합니다",
+        "수고하셨습니다"
+    };
+
+    /**
+     * Buttons, menus and status labels drawn around a navigation app's screen.
+     * Stored with whitespace removed (see {@link #labelKey(String)}). A label
+     * like 닫기 or 저장 beside a guidance word is not a place name.
+     */
+    private static final Set<String> UI_LABELS = new HashSet<>(Arrays.asList(
+            "닫기", "저장", "저장하기", "확인", "취소", "취소하기", "안내종료", "경로취소",
+            "전체경로", "상세경로", "교통상황", "계속안내", "음성서비스", "주차권이용정보",
+            "주차권정보", "주변장소탐색", "주변장소탐색펼치기", "재검색", "설정", "더보기",
+            "메뉴", "목록", "완료", "이전", "다음", "검색", "홈", "별로예요", "좋아요",
+            "최소화하기", "전체보기", "최근목적지", "목적지검색", "안전운전", "뭐먹을까주변검색",
+            "전기차주변검색", "LPG주변검색", "주차장주변검색", "방문한이곳주차어땠나요?,설문",
+            "방문한이곳주차어땠나요?", "설문", "운전만해도최대3,000P적립", "3,000P적립",
+            "출발", "도착", "보기", "접기", "펼치기", "새로고침", "공유", "복사", "편집",
+            "삭제", "추가", "예", "아니요", "아니오", "켜기", "끄기", "시작", "종료", "중지"
+    ));
+
+    /** Fragments of buttons and review prompts that are never a destination. */
+    private static final String[] NON_DESTINATION_FRAGMENTS = {
+        "어떠셨나요", "어땠나요", "주변검색", "주변 검색", "적립", "설문"
+    };
+
     /** Labels right before the remaining time. */
     private static final String[] ETA_LABELS = {
         "남은 시간", "남은시간", "도착 예정", "도착예정", "도착 시간", "도착시간",
@@ -117,6 +151,11 @@ final class Announcement {
     private static final Pattern DISTANCE = Pattern.compile(
             "\\d+(?:\\.\\d+)?\\s*(?:km|KM|Km|킬로미터|킬로|m|미터)(?![A-Za-z가-힣])");
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}");
+    /** A past-trip summary card line: "12.25(금)・15:27 출발・26km". */
+    private static final Pattern PAST_TRIP_TIME = Pattern.compile("\\d{1,2}:\\d{2}\\s*출발");
+    /** A trip total, not a remaining time: "25km・31분 소요". */
+    private static final Pattern TOTAL_ETA = Pattern.compile(
+            "\\d{1,2}\\s*시간(?:\\s*\\d{1,2}\\s*분)?\\s*소요|\\d{1,3}\\s*분\\s*소요");
     private static final Pattern DEST_LABEL = Pattern.compile(
             "^(?:목적지|도착\\s*지)(?:\\s*[:：\\-]\\s*|\\s+|$)(.*)$");
     private static final Pattern ARRIVAL_LABEL = Pattern.compile("^도착\\s*[:：\\-]\\s*(.+)$");
@@ -195,16 +234,24 @@ final class Announcement {
         /** True when the screen says the destination is near or has been reached. */
         final boolean arriving;
 
+        /** True when live guidance wording, a distance or a remaining time is on the screen. */
+        final boolean context;
+
         Trip(boolean guidance, boolean pickup, String dest, String eta) {
-            this(guidance, pickup, dest, eta, false);
+            this(guidance, pickup, dest, eta, false, false);
         }
 
         Trip(boolean guidance, boolean pickup, String dest, String eta, boolean arriving) {
+            this(guidance, pickup, dest, eta, arriving, false);
+        }
+
+        Trip(boolean guidance, boolean pickup, String dest, String eta, boolean arriving, boolean context) {
             this.guidance = guidance;
             this.pickup = pickup;
             this.dest = dest;
             this.eta = eta;
             this.arriving = arriving;
+            this.context = context;
         }
 
         /** Dest when known; guidance to another destination is a different trip. Empty when unknown. */
@@ -217,16 +264,30 @@ final class Announcement {
     static Trip analyze(List<String> rawTexts) {
         List<String> lines = lines(rawTexts);
         if (lines.isEmpty()) return new Trip(false, false, null, null);
-        boolean pickup = containsAny(lines, PICKUP_WORDS);
-        String dest = pickup ? null : extractDestination(lines);
-        String eta = pickup ? null : extractEta(lines);
-        if (pickup) return new Trip(false, true, null, null);
-        boolean hasSignal = containsAny(lines, GUIDANCE_WORDS) || containsDistance(lines);
+        if (containsAny(lines, PICKUP_WORDS)) return new Trip(false, true, null, null);
+        // The post-arrival review/home card ("지난 길 안내는 어떠셨나요?", "…분 소요",
+        // "15:27 출발・26km", 닫기/좋아요/별로예요) marks the end of a trip, never a new one.
+        if (isReviewScreen(lines)) return new Trip(false, false, null, null);
+        String dest = extractDestination(lines);
+        String eta = extractEta(lines);
+        boolean context = hasGuidanceContext(lines);
         boolean arriving = isArriving(lines, eta);
         boolean guidance = (dest != null && eta != null)
-                || ((dest != null || eta != null) && hasSignal)
+                || ((dest != null || eta != null) && context)
                 || arriving;
-        return new Trip(guidance, false, dest, eta, arriving);
+        return new Trip(guidance, false, dest, eta, arriving, context);
+    }
+
+    /**
+     * True when a screen in front of the driver may start a new trip and schedule
+     * its departure announcement: live guidance (not pick-up guidance, an arrival
+     * cue or the post-arrival review card), with a destination or a remaining time
+     * and real guidance wording, distance or a remaining time around it.
+     */
+    static boolean canStartTrip(Trip trip) {
+        if (trip == null || !trip.guidance || trip.pickup || trip.arriving) return false;
+        if (trip.dest == null && trip.eta == null) return false;
+        return trip.context;
     }
 
     /**
@@ -239,6 +300,7 @@ final class Announcement {
         if (containsAny(lines, ARRIVAL_WORDS)) return true;
         for (String line : lines) {
             if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            if (isUiLabel(line) || isTripSummaryLine(line) || isReviewLine(line)) continue;
             int minutes = etaMinutes(line);
             if (minutes >= 0 && minutes <= NEAR_ARRIVAL_MINUTES) return true;
         }
@@ -262,6 +324,7 @@ final class Announcement {
      */
     static boolean looksLikeActiveGuidance(List<String> rawTexts) {
         List<String> lines = lines(rawTexts);
+        if (isReviewScreen(lines)) return false;
         Trip t = analyze(lines);
         if (t.pickup) return false;
         if (t.guidance) return true;
@@ -345,6 +408,18 @@ final class Announcement {
 
     private static boolean containsDistance(List<String> lines) {
         for (String line : lines) {
+            if (isUiLabel(line) || isTripSummaryLine(line) || isReviewLine(line)) continue;
+            if (DISTANCE.matcher(line).find()) return true;
+        }
+        return false;
+    }
+
+    /** Live guidance wording, a remaining-time line or a distance, never a review card. */
+    private static boolean hasGuidanceContext(List<String> lines) {
+        for (String line : lines) {
+            if (isUiLabel(line) || isTripSummaryLine(line) || isReviewLine(line)) continue;
+            if (isGuidanceLine(line)) return true;
+            if (line.contains("남음")) return true;
             if (DISTANCE.matcher(line).find()) return true;
         }
         return false;
@@ -370,7 +445,7 @@ final class Announcement {
         // 1) An explicit 목적지 / 도착지 label, with the value on the same line or the next one.
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (mentionsPickup(line)) continue;
+            if (mentionsPickup(line) || isUiLabel(line) || isReviewLine(line)) continue;
             Matcher m = DEST_LABEL.matcher(line);
             if (!m.matches()) continue;
             String sameLine = cleanDestination(m.group(1));
@@ -382,7 +457,7 @@ final class Announcement {
         }
         // 2) "도착: 창원역" (not "도착 예정" etc., which the label pattern does not match).
         for (String line : lines) {
-            if (mentionsPickup(line)) continue;
+            if (mentionsPickup(line) || isUiLabel(line) || isReviewLine(line)) continue;
             Matcher m = ARRIVAL_LABEL.matcher(line);
             if (m.matches()) {
                 String c = cleanDestination(m.group(1));
@@ -391,7 +466,7 @@ final class Announcement {
         }
         // 3) "창원역까지", "창원역으로 안내 시작".
         for (String line : lines) {
-            if (mentionsPickup(line)) continue;
+            if (mentionsPickup(line) || isUiLabel(line) || isReviewLine(line)) continue;
             String c = matchGroup(UNTIL_PATTERN, line);
             if (c == null) c = matchGroup(TOWARD_PATTERN, line);
             c = cleanDestination(c);
@@ -402,6 +477,7 @@ final class Announcement {
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             if (mentionsPickup(line) || isGuidanceLine(line) || isValueLine(line)) continue;
+            if (isUiLabel(line) || isReviewLine(line)) continue;
             boolean nearLabel = (i > 0 && isGuidanceLine(lines.get(i - 1)))
                     || (i + 1 < lines.size() && isGuidanceLine(lines.get(i + 1)));
             if (!nearLabel) continue;
@@ -416,7 +492,67 @@ final class Announcement {
         return line.contains("방면");
     }
 
+    /**
+     * Whitespace-free label key with outer punctuation dropped, so "닫기 "
+     * and "닫기?" match the same button label.
+     */
+    private static String labelKey(String line) {
+        String k = clean(line).replaceAll("\\s+", "");
+        while (k.endsWith("?") || k.endsWith("？") || k.endsWith(".") || k.endsWith("!")) {
+            k = k.substring(0, k.length() - 1);
+        }
+        return k;
+    }
+
+    /** A button, menu or status label rather than a place or guidance wording. */
+    private static boolean isUiLabel(String line) {
+        String k = labelKey(line);
+        if (k.isEmpty()) return false;
+        if (UI_LABELS.contains(k)) return true;
+        for (String f : NON_DESTINATION_FRAGMENTS) {
+            if (line.contains(f)) return true;
+        }
+        return false;
+    }
+
+    /** A past-trip summary card line, e.g. "12.25(금)・15:27 출발・26km" or "25km・31분 소요". */
+    private static boolean isTripSummaryLine(String line) {
+        String s = clean(line);
+        if (s.isEmpty()) return false;
+        if (PAST_TRIP_TIME.matcher(s).find()) return true;
+        if (s.contains("출발・") || s.contains("출발·") || s.contains("출발ㆍ")) return true;
+        if (s.contains("소요") && !s.contains("남은") && !s.contains("예상")
+                && !s.contains("도착") && TOTAL_ETA.matcher(s).find()) return true;
+        return false;
+    }
+
+    private static boolean isReviewLine(String line) {
+        for (String w : REVIEW_WORDS) {
+            if (line.contains(w)) return true;
+        }
+        return isTripSummaryLine(line);
+    }
+
+    /** True when the texts are the post-arrival review/home card rather than live guidance. */
+    static boolean isReviewScreen(List<String> rawTexts) {
+        List<String> lines = lines(rawTexts);
+        for (String line : lines) {
+            if (isReviewLine(line)) return true;
+        }
+        return false;
+    }
+
+    /** A prompt or sentence (…하세요, …습니다), not a label or a value. */
+    private static boolean isSentenceLine(String line) {
+        String s = clean(line);
+        for (String end : SENTENCE_ENDINGS) {
+            if (s.endsWith(end)) return true;
+        }
+        return false;
+    }
+
     private static boolean isGuidanceLine(String line) {
+        if (isReviewLine(line) || isUiLabel(line) || isSentenceLine(line)) return false;
         for (String w : GUIDANCE_WORDS) {
             if (line.contains(w)) return true;
         }
@@ -457,6 +593,7 @@ final class Announcement {
         if (s.isEmpty() || s.length() > MAX_DEST_LEN) return null;
         if (s.indexOf('{') >= 0 || s.indexOf('}') >= 0) return null;
         if (GENERIC.contains(s)) return null;
+        if (isUiLabel(s) || isTripSummaryLine(s) || isReviewLine(s)) return null;
         if (mentionsPickup(s)) return null;
         boolean hasLetter = false;
         for (int i = 0; i < s.length(); i++) {
@@ -497,7 +634,7 @@ final class Announcement {
         // 1) A value right after (or on) a "남은 시간" / "도착 예정" label.
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (mentionsPickup(line)) continue;
+            if (mentionsPickup(line) || isUiLabel(line) || isReviewLine(line)) continue;
             if (!containsAny(Collections.singletonList(line), ETA_LABELS)) continue;
             String eta = etaFrom(line);
             if (eta != null) return eta;
@@ -509,6 +646,7 @@ final class Announcement {
         // 2) A pure value line, then any line with a time value that is not about the passenger.
         for (String line : lines) {
             if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            if (isUiLabel(line) || isReviewLine(line)) continue;
             if (PURE_ETA.matcher(line).matches()) {
                 String eta = etaFrom(line);
                 if (eta != null) return eta;
@@ -516,6 +654,7 @@ final class Announcement {
         }
         for (String line : lines) {
             if (mentionsPickup(line) || line.contains("손님") || line.contains("승객")) continue;
+            if (isUiLabel(line) || isReviewLine(line)) continue;
             // Kakao Navi shows the clock, the distance and the remaining time on one
             // line ("오후 12:46 3.6km 6분 남음"), so a clock does not rule the line
             // out; etaFrom itself only reads a time with 분 or 시간 ("15:20" is not one).

@@ -792,6 +792,145 @@ public class AnnouncementTest {
         assertTrue(engine.bundled.isEmpty());
     }
 
+    @Test
+    public void arrivalReviewCardDoesNotReplayDeparture() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        // Trip 1: both the departure and the arrival voices play.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "함주공원", "23분"));
+        listener.onNotificationPosted(naviNotification(5, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "함주공원", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(121_000);
+        assertEquals("trip 1 plays departure and arrival", 2, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_arrival), engine.bundled.get(1));
+
+        // Arrival ends: Kakao Navi posts 안전운전 주행 중 and the arrival-complete card remains.
+        StatusBarNotification safe =
+                naviNotification(5, "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비");
+        listener.onNotificationPosted(safe);
+        a.clear().app("Kakao Navi", textScreen(NAVI,
+                "함주공원 | 경남 함안군 가야읍 함안대로 619-1 | 25km・31분 소요 | 이번 길안내는 어떠셨나요?",
+                "저장"));
+        idle(1_500);
+        listener.onNotificationRemoved(safe);
+        idle(95_000);
+        assertEquals("the arrival-complete card is not a new trip", 2, engine.bundled.size());
+        assertEquals(0L, BridgeState.get().announcementScheduledAt);
+
+        // The post-arrival home/review card (the real nodes on the spare phone) stays silent too.
+        a.clear().app("Kakao Navi", textScreen(NAVI,
+                "지난 길 안내는 어떠셨나요?", "함주공원", "12.25(금)・15:27 출발・26km",
+                "별로예요", "좋아요", "닫기", "방문한 이곳 주차 어땠나요?, 설문",
+                "운전만 해도 최대 3,000P 적립", "안전운전", "뭐먹을까 주변검색",
+                "전기차 주변검색", "LPG 주변검색", "주차장 주변검색",
+                "최근 목적지", "전체보기", "저장하기", "최소화하기"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(1_000);
+        assertEquals(0L, BridgeState.get().announcementScheduledAt);
+        idle(95_000);
+        assertEquals("the post-arrival review home card does not replay the departure",
+                2, engine.bundled.size());
+
+        // Trip 2: a real new destination still gets its departure voice.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("the next passenger's destination is scheduled",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        assertEquals("15분", BridgeState.get().announcementScheduledEta);
+        idle(11_000);
+        assertEquals("trip 2 plays its own departure voice", 3, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(2));
+        PhoneAccessibilityService.instance = null;
+    }
+
+    @Test
+    public void buttonsAndArrivalCuesAloneScheduleNothing() {
+        A11y a = new A11y();
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        // The 00:37 misread: a recent-destination / search home line with 닫기 and 4분.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "최근 목적지", "닫기", "4분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("최근 목적지 + 닫기 + 4분 schedules nothing",
+                0L, BridgeState.get().announcementScheduledAt);
+
+        a.clear().app("Kakao Navi", textScreen(NAVI, "목적지를 검색하세요", "닫기", "4분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("the search home with 닫기 and 4분 schedules nothing",
+                0L, BridgeState.get().announcementScheduledAt);
+
+        // An arrival cue with no live trip is the end of a trip, not a new departure.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "목적지 부근", "함주공원", "남은 거리 200m"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertEquals("an arrival screen without a trip schedules nothing",
+                0L, BridgeState.get().announcementScheduledAt);
+
+        idle(70_000);
+        assertTrue("and nothing is spoken", engine.bundled.isEmpty());
+        assertTrue(engine.spoken.isEmpty());
+    }
+
+    @Test
+    public void leftoverCloseRouteScreenAfterArrivalDoesNotRestart() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        Prefs.saveAnnouncement(TestApp.app(), true, 10, Announcement.DEFAULT_TEMPLATE);
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "23분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(11_000);
+        assertEquals(1, engine.bundled.size());
+
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "2분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        idle(121_000);
+        assertEquals(2, engine.bundled.size());
+
+        // Guidance ends with the safe-driving notice while a leftover screen still shows the
+        // same destination with 3 minutes (just above the arrival threshold).
+        StatusBarNotification safe =
+                naviNotification(6, "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비");
+        listener.onNotificationPosted(safe);
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "창원역", "3분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(1_000);
+        assertEquals("a close leftover screen of the same destination is not scheduled",
+                0L, BridgeState.get().announcementScheduledAt);
+        idle(40_000);
+        assertEquals("and nothing is played", 2, engine.bundled.size());
+        listener.onNotificationRemoved(safe);
+
+        // A different destination for the next passenger still plays its departure.
+        a.clear().app("Kakao Navi", guidanceScreen(NAVI, "마산역", "15분"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("a different destination is scheduled",
+                BridgeState.get().announcementScheduledAt > 0L);
+        assertEquals("마산역", BridgeState.get().announcementScheduledDest);
+        idle(11_000);
+        assertEquals(3, engine.bundled.size());
+        assertEquals(Integer.valueOf(R.raw.passenger_announcement), engine.bundled.get(2));
+        PhoneAccessibilityService.instance = null;
+    }
+
     // ---- the Settings card
 
     private static final int WEBHOOK_URL = 1;

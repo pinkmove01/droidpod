@@ -178,6 +178,14 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final long ANNOUNCE_SAFE_DRIVING_START_GUARD_MS = 5000L;
     /** After a safe-driving reset, how long to wait before looking for the new route. */
     private static final long ANNOUNCE_SAFE_DRIVING_RECHECK_MS = 500L;
+    /**
+     * After a trip ends once its arrival announcement has played, the arrival
+     * screen, the review card or the leftover route screen must not start the
+     * next trip. A route clearly beyond the arrival range or a different
+     * destination still starts at once; a close screen to the same (or
+     * unknown) destination is held off for this long.
+     */
+    private static final long ANNOUNCE_AFTER_ARRIVAL_GUARD_MS = 30000L;
     private final AtomicBoolean announcementScanScheduled = new AtomicBoolean(false);
     private final Runnable announcementScan = this::runAnnouncementScan;
     private final Runnable announcementFire = this::fireAnnouncement;
@@ -198,6 +206,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile long postArrivalNonArrivingSince;
     /** True once the navigation app has posted a notification during this trip. */
     private volatile boolean announcementNoticesSeen;
+    /** Uptime until which a screen after a finished arrival may not start a new trip. */
+    private volatile long announcementArrivalGuardUntil;
+    /** Destination of the trip whose arrival announcement last played. */
+    private volatile String announcementArrivalDest = "";
     private volatile String announcementPendingText = "";
     private volatile String announcementPendingDest = "";
     private volatile String announcementPendingEta = "";
@@ -544,6 +556,21 @@ public class PhoneAccessibilityService extends AccessibilityService {
         // for ANNOUNCE_END_GRACE_MS.
         String key = "session";
         if (!key.equals(announcementTripKey)) {
+            // A new trip starts only on live guidance: a button or review card is
+            // never a destination, an arrival cue is the end of a trip, and the
+            // screen must carry real guidance context (remaining time, label, distance).
+            if (!Announcement.canStartTrip(trip)) {
+                onGuidanceMissing(t);
+                return;
+            }
+            // Just after an arrival, a leftover route screen still reading close
+            // to the same destination is not the next passenger. A clearly new
+            // route or a different destination still starts at once.
+            if (t < announcementArrivalGuardUntil) {
+                boolean differentDest = trip.dest != null && !trip.dest.isEmpty()
+                        && !trip.dest.equals(announcementArrivalDest);
+                if (!differentDest && !Announcement.isClearlyBeyondArrival(trip)) return;
+            }
             cancelAnnouncementRun();
             announcementTripKey = key;
             announcementTripStartedAt = t;
@@ -603,6 +630,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (t - announcementDepartureAt < required) return;
         announcementArrivalDone = true;
         String dest = trip.dest != null && !trip.dest.isEmpty() ? trip.dest : announcementTripDest;
+        announcementArrivalDest = dest == null ? "" : dest;
         long nowWall = System.currentTimeMillis();
         BridgeState.update(bs -> {
             bs.announcementLastAt = nowWall;
@@ -855,6 +883,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
     /** Guidance is over: a later trip, even to the same place, is announced again. */
     private void endAnnouncementTrip() {
+        if (announcementArrivalDone) {
+            announcementArrivalGuardUntil = now() + ANNOUNCE_AFTER_ARRIVAL_GUARD_MS;
+        }
         cancelAnnouncementRun();
         announcementTripKey = "";
         announcementTripPackage = "";

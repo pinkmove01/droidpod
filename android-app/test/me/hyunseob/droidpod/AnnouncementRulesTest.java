@@ -17,6 +17,7 @@ final class AnnouncementRulesTest {
         afterArrival();
         safeDriving();
         otherNavApps();
+        uiLabelsAndReviewCards();
     }
 
     private static void targets() {
@@ -375,5 +376,91 @@ final class AnnouncementRulesTest {
                 "the TMAP app name is not a destination");
         Check.eq("23분", Announcement.extractEta(Arrays.asList("소요 시간", "23분")),
                 "a 소요 시간 label reads the remaining time");
+    }
+
+    private static void uiLabelsAndReviewCards() {
+        // Navigation buttons and menus are never a destination.
+        String[] buttons = {
+                "닫기", "저장", "확인", "취소", "취소하기", "안내종료", "경로취소", "전체경로",
+                "상세경로", "교통상황", "계속 안내", "음성서비스", "주차권 이용 정보", "주변장소 탐색",
+                "재검색", "설정", "더보기", "메뉴", "목록", "완료", "이전", "다음", "검색",
+                "별로예요", "좋아요", "저장하기", "최소화하기", "전체보기", "최근 목적지",
+                "안전운전", "뭐먹을까 주변검색", "전기차 주변검색", "LPG 주변검색", "주차장 주변검색",
+                "방문한 이곳 주차 어땠나요?, 설문", "운전만 해도 최대 3,000P 적립"
+        };
+        for (String b : buttons) {
+            Check.eq(null, Announcement.cleanDestination(b), "button label is not a destination: " + b);
+        }
+        Check.eq("함주공원", Announcement.cleanDestination("함주공원"), "a real place is still a destination");
+        Check.eq("창원역", Announcement.cleanDestination("창원역"), "another real place is still a destination");
+
+        // The 00:37 misread: a button beside a recent-destination / search line with 4분.
+        Announcement.Trip recent = Announcement.analyze(Arrays.asList("최근 목적지", "닫기", "4분"));
+        Check.that(!recent.guidance, "최근 목적지 + 닫기 + 4분 is not guidance");
+        Check.eq(null, recent.dest, "닫기 is not a destination");
+        Check.that(!Announcement.canStartTrip(recent), "and cannot start a trip");
+        Announcement.Trip searchHome = Announcement.analyze(Arrays.asList("목적지를 검색하세요", "닫기", "4분"));
+        Check.that(!searchHome.guidance, "the home search prompt with 닫기 and 4분 is not guidance");
+        Check.eq(null, searchHome.dest, "the search prompt is not guidance wording");
+        Check.that(!Announcement.canStartTrip(searchHome), "and cannot start a trip");
+
+        // The 15:59 arrival-complete card.
+        List<String> arrivalCard = Arrays.asList(
+                "함주공원 | 경남 함안군 가야읍 함안대로 619-1 | 25km・31분 소요 | 이번 길안내는 어떠셨나요?",
+                "저장", "안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비");
+        Announcement.Trip card = Announcement.analyze(arrivalCard);
+        Check.that(Announcement.isReviewScreen(arrivalCard), "the arrival complete card is a review screen");
+        Check.that(!card.guidance, "the arrival complete card is not guidance");
+        Check.eq(null, card.dest, "저장 is not a destination");
+        Check.eq(null, card.eta, "31분 소요 is a trip total, not a remaining time");
+        Check.that(!card.arriving, "the review card is not an arrival cue");
+        Check.that(!Announcement.canStartTrip(card), "and cannot start a trip");
+        Check.that(!Announcement.looksLikeActiveGuidance(arrivalCard), "not active guidance");
+
+        // The post-arrival home / review screen (the real nodes seen on the spare phone).
+        List<String> reviewHome = Arrays.asList(
+                "지난 길 안내는 어떠셨나요?", "함주공원", "12.25(금)・15:27 출발・26km",
+                "별로예요", "좋아요", "닫기", "방문한 이곳 주차 어땠나요?, 설문",
+                "운전만 해도 최대 3,000P 적립", "안전운전", "뭐먹을까 주변검색", "전기차 주변검색",
+                "LPG 주변검색", "주차장 주변검색", "최근 목적지", "전체보기", "저장하기", "최소화하기");
+        Announcement.Trip home = Announcement.analyze(reviewHome);
+        Check.that(Announcement.isReviewScreen(reviewHome), "the post-arrival home card is a review screen");
+        Check.that(!home.guidance, "지난 길 안내는 어떠셨나요? is not guidance");
+        Check.eq(null, home.dest, "no button or place on the review card is a destination");
+        Check.eq(null, home.eta, "no total time is read from the review card");
+        Check.that(!home.arriving, "the review card is not an arrival cue");
+        Check.that(!Announcement.canStartTrip(home), "the review card cannot start a trip");
+        Check.that(!Announcement.looksLikeActiveGuidance(reviewHome), "the review card is not active guidance");
+        Check.eq(null, Announcement.extractDestination(reviewHome), "nothing on the review card is a destination");
+        Check.eq(null, Announcement.extractEta(reviewHome), "nothing on the review card is a remaining time");
+
+        Announcement.Trip ended = Announcement.analyze(Arrays.asList("안내를 종료합니다"));
+        Check.that(!ended.guidance, "안내를 종료합니다 is not guidance");
+        Check.that(!Announcement.canStartTrip(ended), "and cannot start a trip");
+
+        // Arrival wording is an arrival cue, never a new departure on its own.
+        Announcement.Trip arrived = Announcement.analyze(Arrays.asList("목적지 도착", "함주공원"));
+        Check.that(arrived.arriving, "목적지 도착 is an arrival cue");
+        Check.that(!Announcement.canStartTrip(arrived), "an arrival cue cannot start a new trip");
+        Announcement.Trip arrived2 = Announcement.analyze(Arrays.asList("도착했습니다"));
+        Check.that(arrived2.arriving, "도착했습니다 is an arrival cue");
+        Check.that(!Announcement.canStartTrip(arrived2), "도착했습니다 cannot start a new trip");
+
+        // Real live guidance still starts a trip (second passenger and route changes included).
+        Check.that(Announcement.canStartTrip(Announcement.analyze(Arrays.asList(
+                        "마산역", "남은 시간", "15분", "남은 거리", "8.1km"))),
+                "a new destination 15분 starts a trip");
+        Check.that(Announcement.canStartTrip(Announcement.analyze(Arrays.asList(
+                        "남은 시간", "23분", "남은 거리", "12.3 km"))),
+                "TMAP-style remaining time without a name still starts a trip");
+        Check.that(Announcement.canStartTrip(Announcement.analyze(Arrays.asList(
+                        "우회전 391m 현동4길 방면", "오후 12:46 3.6km 6분 남음"))),
+                "a road-sign banner with the status line still starts a trip");
+        Check.that(Announcement.canStartTrip(Announcement.analyze(Arrays.asList(
+                        "목적지", "창원역"))),
+                "a 목적지 label with a name still starts a trip");
+        Check.that(Announcement.canStartTrip(Announcement.analyze(Arrays.asList(
+                        "창원역", "남은 시간", "23분", "남은 거리", "12.3km"))),
+                "the usual Kakao Navi guidance screen starts a trip");
     }
 }
