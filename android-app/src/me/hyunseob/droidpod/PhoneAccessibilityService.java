@@ -224,12 +224,12 @@ public class PhoneAccessibilityService extends AccessibilityService {
     /** While guidance is up, re-read this often so updated_at_ms stays fresh for the tablet. */
     private static final long HUD_RECHECK_MS = 2000L;
     /**
-     * Guidance wording can flicker (a popup, a loading overlay, a reroute).
-     * The last active reading stays served for this long before the relay
-     * reports active:false; the tablet treats a reading older than 15 s as
-     * stale on its own.
+     * Guidance wording can flicker (a popup, a loading overlay, a reroute, a
+     * window mid-transition). The last good reading stays served, with a fresh
+     * updated_at_ms, for this long before the relay reports active:false; the
+     * tablet treats a reading older than 15 s as stale on its own.
      */
-    private static final long HUD_END_GRACE_MS = 5000L;
+    private static final long HUD_END_GRACE_MS = 10000L;
     private final AtomicBoolean hudScanScheduled = new AtomicBoolean(false);
     private final Runnable hudScan = this::runHudScan;
     private volatile Handler hudMain;
@@ -1028,24 +1028,20 @@ public class PhoneAccessibilityService extends AccessibilityService {
             stopHudRelay();
             return;
         }
-        if (!isScreenOn()) return;
-        List<AccessibilityWindowInfo> ws = windowsSafe();
-        if (sensitiveOnScreen(ws) != null) return;
-        AccessibilityWindowInfo win = activeAppWindow(ws);
-        String pkg = win == null ? null : windowPackage(win);
-        if (win == null || !Announcement.isTargetPackage(pkg)) return;
-        AccessibilityNodeInfo root = win.getRoot();
-        if (root == null) return;
-        List<String> texts = collectAnnouncementTexts(root);
         long wall = System.currentTimeMillis();
-        Hud.Reading reading = Hud.read(texts, wall);
-        if (reading.active) {
+        Hud.Reading reading = readHudScreen(wall);
+        if (reading != null && reading.active) {
             hudGuidanceMissSince = 0L;
             Hud.publish(reading);
             postHudScan(HUD_RECHECK_MS);
             return;
         }
-        if (!Hud.current().active) return;
+        // No usable guidance right now: guidance ended, or a momentary popup,
+        // rerouting tree or mid-transition window made the screen unreadable.
+        // Keep serving the last good snapshot (with a fresh timestamp so the
+        // tablet does not call it stale) for the grace period, then go inactive.
+        Hud.Reading last = Hud.current();
+        if (!last.active) return;
         if (hudGuidanceMissSince == 0L) hudGuidanceMissSince = t;
         long missedFor = t - hudGuidanceMissSince;
         if (missedFor >= HUD_END_GRACE_MS) {
@@ -1053,7 +1049,26 @@ public class PhoneAccessibilityService extends AccessibilityService {
             Hud.publish(Hud.inactive(wall));
             return;
         }
+        Hud.publish(last.refreshed(wall));
         postHudScan(Math.min(HUD_RECHECK_MS, HUD_END_GRACE_MS - missedFor + 50L));
+    }
+
+    /**
+     * One HUD read of the screen: the navigation reading, or null when nothing
+     * can be read right now (screen off, a protected window or node, another
+     * app in front, or a window mid-transition with no root).
+     */
+    private Hud.Reading readHudScreen(long wall) {
+        if (!isScreenOn()) return null;
+        List<AccessibilityWindowInfo> ws = windowsSafe();
+        if (sensitiveOnScreen(ws) != null) return null;
+        AccessibilityWindowInfo win = activeAppWindow(ws);
+        String pkg = win == null ? null : windowPackage(win);
+        if (win == null || !Announcement.isTargetPackage(pkg)) return null;
+        AccessibilityNodeInfo root = win.getRoot();
+        if (root == null) return null;
+        List<String> texts = collectAnnouncementTexts(root);
+        return Hud.read(texts, wall);
     }
 
     private static boolean isStructuralContentChange(int type, AccessibilityEvent event) {

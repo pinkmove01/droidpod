@@ -3,6 +3,7 @@ package me.hyunseob.droidpod;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
@@ -69,17 +70,25 @@ public class HudTest {
         assertFalse("passenger announcements stay off as shipped", Prefs.announcementEnabled(TestApp.app()));
         assertTrue("the HUD relay is on by default", Prefs.hudEnabled(TestApp.app()));
 
-        a.clear().app("Kakao Navi", textScreen(NAVI,
-                "우회전 391m 현동4길 방면", "오후 12:46 3.6km 6분 남음", "48km/h"));
+        // The tree droidpod-12 saw on the subphone: a View desc="우회전 43m".
+        Node root = Node.of(NAVI, LAYOUT, 0, 0, 320, 470);
+        root.add(Node.of(NAVI, TEXT, 10, 10, 310, 40).text("창원시 마산합포구 현동"));
+        root.add(Node.of(NAVI, TEXT, 10, 50, 310, 80).desc("시속 0km"));
+        root.add(Node.of(NAVI, TEXT, 10, 90, 310, 120).text("출발 0m 현동2천2교 방면"));
+        root.add(Node.of(NAVI, TEXT, 10, 130, 310, 160).desc("우회전 43m"));
+        root.add(Node.of(NAVI, TEXT, 10, 170, 310, 200).desc("오후 12:31 26km 35분 남음"));
+        a.clear().app("Kakao Navi", root);
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
 
         Hud.Reading r = Hud.current();
         assertTrue("a Kakao Navi guidance screen is active", r.active);
-        assertEquals("12:46", r.eta);
-        assertEquals(Integer.valueOf(6), r.remainingMin);
-        assertEquals("3.6km", r.remainingDistance);
-        assertEquals(Integer.valueOf(48), r.speedKmh);
+        assertEquals("12:31", r.eta);
+        assertEquals(Integer.valueOf(35), r.remainingMin);
+        assertEquals("26km", r.remainingDistance);
+        assertEquals(Integer.valueOf(0), r.speedKmh);
+        assertEquals("right", r.turnDir);
+        assertEquals("43m", r.turnDistance);
         assertTrue("the reading has a timestamp", r.updatedAtMs > 0L);
         assertEquals("the announcement switch is separate", 0L, BridgeState.get().announcementScheduledAt);
     }
@@ -92,28 +101,81 @@ public class HudTest {
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
         assertTrue(Hud.current().active);
+        assertEquals("right", Hud.current().turnDir);
+        assertEquals("391m", Hud.current().turnDistance);
         long first = Hud.current().updatedAtMs;
 
         // While guidance is up the screen is re-read, so updated_at_ms stays fresh for the tablet.
         // The screen changes with no event: only the periodic recheck can pick it up.
         a.clear().app("Kakao Navi", textScreen(NAVI,
-                "우회전 2.8km 중리공단 방면", "오후 12:48 2.1km 5분 남음"));
+                "약한 좌회전 2.8km 중리공단 방면", "오후 12:48 2.1km 5분 남음"));
         idle(2500);
         assertEquals("the periodic recheck re-reads the screen", Integer.valueOf(5), Hud.current().remainingMin);
         assertEquals("2.1km", Hud.current().remainingDistance);
+        assertEquals("the turn arrow follows the new screen", "slight_left", Hud.current().turnDir);
+        assertEquals("2.8km", Hud.current().turnDistance);
         assertTrue("the refreshed reading is not older", Hud.current().updatedAtMs >= first);
 
-        // Guidance ends (back to the Navi home screen): a short grace, then inactive.
+        // Guidance ends (back to the Navi home screen): a 10 s grace, then inactive.
         a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
         a.service.onAccessibilityEvent(event(NAVI));
         idle(500);
-        assertTrue("still within the short end grace", Hud.current().active);
-        idle(8000);
+        assertTrue("still within the end grace", Hud.current().active);
+        long graceStamp = Hud.current().updatedAtMs;
+        Hud.Reading graceReading = Hud.current();
+        idle(5000);
+        assertTrue("5 s in, the grace holds the last good snapshot", Hud.current().active);
+        assertEquals("the held snapshot keeps the last turn", "slight_left", Hud.current().turnDir);
+        assertNotSame("the held snapshot is re-stamped during the grace so the tablet does not call it stale",
+                graceReading, Hud.current());
+        assertTrue("the held snapshot's timestamp is not older", Hud.current().updatedAtMs >= graceStamp);
+        idle(6000);
         assertFalse("after the grace the relay reports inactive", Hud.current().active);
         assertNull(Hud.current().eta);
         assertNull(Hud.current().remainingMin);
         assertNull(Hud.current().remainingDistance);
         assertNull(Hud.current().speedKmh);
+        assertNull(Hud.current().turnDir);
+        assertNull(Hud.current().turnDistance);
+    }
+
+    @Test
+    public void momentaryGapKeepsTheLastGoodSnapshotAndRecovers() {
+        A11y a = new A11y();
+        a.clear().app("Kakao Navi", textScreen(NAVI, "좌회전 120m", "오후 12:46 3.6km 6분 남음"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue(Hud.current().active);
+        assertEquals("left", Hud.current().turnDir);
+        assertEquals("120m", Hud.current().turnDistance);
+        long good = Hud.current().updatedAtMs;
+
+        // A rerouting / loading tree: guidance wording is momentarily gone.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "경로를 계산 중입니다"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue("a momentary empty tree does not flash inactive", Hud.current().active);
+        assertEquals("left", Hud.current().turnDir);
+        Hud.Reading duringGap = Hud.current();
+        idle(2500);
+        assertTrue("still active a few seconds later", Hud.current().active);
+        assertNotSame("the snapshot is re-published during the gap", duringGap, Hud.current());
+        assertTrue("updated_at_ms is not older during the gap", Hud.current().updatedAtMs >= good);
+
+        // The guidance tree comes back within the grace: the new reading replaces it.
+        a.clear().app("Kakao Navi", textScreen(NAVI, "우회전 43m", "오후 12:47 3.5km 5분 남음"));
+        a.service.onAccessibilityEvent(event(NAVI));
+        idle(500);
+        assertTrue(Hud.current().active);
+        assertEquals("right", Hud.current().turnDir);
+        assertEquals("43m", Hud.current().turnDistance);
+
+        // Another app in front is not read: the grace runs out and the relay goes inactive.
+        a.clear().app("Other", textScreen(OTHER_APP, "우회전 10m"));
+        a.service.onAccessibilityEvent(event(OTHER_APP));
+        idle(12000);
+        assertFalse("after the grace another app leaves the relay inactive", Hud.current().active);
+        assertNull(Hud.current().turnDir);
     }
 
     @Test
@@ -173,6 +235,7 @@ public class HudTest {
             assertTrue(body, body.contains("\"remaining_min\":23"));
             assertTrue(body, body.contains("\"remaining_distance\":\"12.3km\""));
             assertTrue(body, body.contains("\"speed_kmh\":62"));
+            assertTrue(body, body.contains("\"turn_dir\":null,\"turn_distance\":null"));
             assertFalse("no destination name leaves the phone", body.contains("창원역"));
             assertFalse(body, body.contains("dest"));
 

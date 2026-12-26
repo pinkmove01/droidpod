@@ -18,6 +18,9 @@ final class HudRulesTest {
         json();
         http();
         kakaoSummary();
+        observedKakaoTree();
+        turns();
+        noTurnCases();
         labeledScreen();
         zeroMinutesAndMorning();
         arrivalCue();
@@ -29,22 +32,29 @@ final class HudRulesTest {
     }
 
     private static void json() {
-        Hud.Reading active = new Hud.Reading(true, "10:32", 7, "2.4km", 48, 1798250000000L);
-        Check.eq("{\"active\":true,\"eta\":\"10:32\",\"remaining_min\":7,\"remaining_distance\":\"2.4km\","
-                        + "\"speed_kmh\":48,\"updated_at_ms\":1798250000000}",
-                Hud.toJson(active), "the active JSON document is exact");
+        // The exact document the back-seat tablet (피클티비 버전26) parses.
+        Hud.Reading active = new Hud.Reading(true, "12:48", 35, "26km", 0, "right", "43m", 1798254000000L);
+        Check.eq("{\"active\":true,\"eta\":\"12:48\",\"remaining_min\":35,\"remaining_distance\":\"26km\","
+                        + "\"speed_kmh\":0,\"turn_dir\":\"right\",\"turn_distance\":\"43m\","
+                        + "\"updated_at_ms\":1798254000000}",
+                Hud.toJson(active), "the active JSON document is exact, in contract key order");
         Hud.Reading off = Hud.inactive(1798250000000L);
         Check.eq("{\"active\":false,\"eta\":null,\"remaining_min\":null,\"remaining_distance\":null,"
-                        + "\"speed_kmh\":null,\"updated_at_ms\":1798250000000}",
+                        + "\"speed_kmh\":null,\"turn_dir\":null,\"turn_distance\":null,"
+                        + "\"updated_at_ms\":1798250000000}",
                 Hud.toJson(off), "the inactive JSON document keeps every key as null");
         Check.eq("{\"active\":false,\"eta\":null,\"remaining_min\":null,\"remaining_distance\":null,"
-                        + "\"speed_kmh\":null,\"updated_at_ms\":0}", Hud.toJson(null), "null formats as inactive");
+                        + "\"speed_kmh\":null,\"turn_dir\":null,\"turn_distance\":null,\"updated_at_ms\":0}",
+                Hud.toJson(null), "null formats as inactive");
+        Hud.Reading straightOnly = new Hud.Reading(true, "10:32", 7, "2.4km", 48, "straight", null, 1L);
+        Check.that(Hud.toJson(straightOnly).contains("\"turn_dir\":\"straight\",\"turn_distance\":null,"),
+                "a turn without a distance writes turn_distance as null");
         Check.eq(18480, Hud.PORT, "the HUD port");
         Check.eq("/hud", Hud.PATH, "the HUD path");
     }
 
     private static void http() {
-        Hud.Reading active = new Hud.Reading(true, "10:32", 7, "2.4km", 48, 1798250000000L);
+        Hud.Reading active = new Hud.Reading(true, "10:32", 7, "2.4km", 48, "left", "120m", 1798250000000L);
         String json = Hud.toJson(active);
         Hud.Reply ok = Hud.route("GET /hud HTTP/1.1", active);
         Check.eq(200, ok.status, "GET /hud is 200");
@@ -77,7 +87,106 @@ final class HudRulesTest {
         Check.eq(6, r.remainingMin, "remaining minutes are read");
         Check.eq("3.6km", r.remainingDistance, "the summary distance is read, not the turn banner's 391m");
         Check.eq(48, r.speedKmh, "the speed is read");
+        Check.eq("right", r.turnDir, "the turn banner gives the turn direction");
+        Check.eq("391m", r.turnDistance, "the turn banner gives the turn distance, not the trip distance");
         Check.eq(now, r.updatedAtMs, "the reading carries its timestamp");
+    }
+
+    /** The accessibility tree droidpod-12 saw on the subphone: View desc="우회전 43m". */
+    private static void observedKakaoTree() {
+        long now = 1798254000000L;
+        Hud.Reading r = Hud.read(Arrays.asList(
+                "창원시 마산합포구 현동",
+                "시속 0km",
+                "출발 0m 현동2천2교 방면",
+                "우회전 43m",
+                "오후 12:31 26km 35분 남음"), now);
+        Check.that(r.active, "the observed KakaoNavi tree is active");
+        Check.eq("12:31", r.eta, "the observed tree: eta");
+        Check.eq(35, r.remainingMin, "the observed tree: remaining minutes");
+        Check.eq("26km", r.remainingDistance, "the observed tree: remaining distance");
+        Check.eq(0, r.speedKmh, "the observed tree: speed 0");
+        Check.eq("right", r.turnDir, "the observed tree: 우회전 43m is right");
+        Check.eq("43m", r.turnDistance, "the observed tree: 43m to the turn");
+        String json = Hud.toJson(r);
+        Check.eq("{\"active\":true,\"eta\":\"12:31\",\"remaining_min\":35,\"remaining_distance\":\"26km\","
+                        + "\"speed_kmh\":0,\"turn_dir\":\"right\",\"turn_distance\":\"43m\","
+                        + "\"updated_at_ms\":1798254000000}", json, "the observed tree JSON");
+        Check.that(!json.contains("현동"), "no road or place name leaves the phone");
+        Check.that(!json.contains("방면"), "no 방면 road sign text leaves the phone");
+    }
+
+    private static final String SUMMARY = "오후 12:46 3.6km 6분 남음";
+
+    private static void turns() {
+        // Each line with the Kakao summary so the screen is live guidance.
+        String[][] cases = {
+            {"우회전 43m", "right", "43m"},
+            {"좌회전 120m", "left", "120m"},
+            {"직진 1.2km", "straight", "1.2km"},
+            {"계속 직진 500m", "straight", "500m"},
+            {"유턴 80m", "uturn", "80m"},
+            {"U턴 80m", "uturn", "80m"},
+            {"U-턴 80m", "uturn", "80m"},
+            {"약한 좌회전 300m", "slight_left", "300m"},
+            {"좌측 방향 300m", "slight_left", "300m"},
+            {"왼쪽 방향 300m", "slight_left", "300m"},
+            {"약한 우회전 300m", "slight_right", "300m"},
+            {"우측 방향 300m", "slight_right", "300m"},
+            {"오른쪽 방향 300m", "slight_right", "300m"},
+            {"진출 300m", "exit", "300m"},
+            {"나들목 300m", "exit", "300m"},
+            {"출구 300m", "exit", "300m"},
+            {"IC 300m", "exit", "300m"},
+            {"우회전 391m 현동4길 방면", "right", "391m"},
+            {"목적지 근처", "arrive", null},
+            {"목적지 부근 200m", "arrive", "200m"},
+            {"목적지 50m", "arrive", "50m"},
+            {"도착 50m", "arrive", "50m"},
+            {"도착 임박", "arrive", null},
+            {"곧 도착 100m", "arrive", "100m"},
+        };
+        for (String[] c : cases) {
+            Hud.Reading r = Hud.read(Arrays.asList(c[0], SUMMARY), 1798250000000L);
+            Check.that(r.active, "turn screen is active: " + c[0]);
+            Check.eq(c[1], r.turnDir, "turn_dir for: " + c[0]);
+            Check.eq(c[2], r.turnDistance, "turn_distance for: " + c[0]);
+        }
+        // Direction words alone (no distance) still give the arrow.
+        Hud.Reading bare = Hud.read(Arrays.asList("우회전", SUMMARY), 1798250000000L);
+        Check.eq("right", bare.turnDir, "a bare 우회전 gives the direction");
+        Check.eq(null, bare.turnDistance, "a bare 우회전 has no distance");
+        // The earliest cue on the line wins; 약한 좌회전 is not plain 좌회전.
+        Check.eq("slight_left", Hud.turnDirIn("약한 좌회전 300m"), "약한 좌회전 is slight_left");
+        Check.eq("slight_right", Hud.turnDirIn("약한 우회전 300m"), "약한 우회전 is slight_right");
+        Check.eq(null, Hud.turnDirIn("창원시 마산합포구 현동"), "a place name is no turn");
+        Check.eq(null, Hud.turnDirIn("ICBM 시험"), "IC inside a word is no exit");
+    }
+
+    private static void noTurnCases() {
+        long now = 1798250000000L;
+        // The departure cue is not a turn.
+        Hud.Reading dep = Hud.read(Arrays.asList("출발 0m 현동2천2교 방면", SUMMARY), now);
+        Check.that(dep.active, "the departure banner screen is still active");
+        Check.eq(null, dep.turnDir, "출발 0m … 방면 is not a turn");
+        Check.eq(null, dep.turnDistance, "출발 0m gives no turn distance");
+        Check.eq("3.6km", dep.remainingDistance, "the trip distance is still the summary 3.6km");
+
+        // A labelled screen with 목적지 / 도착 예정 labels is not an arrival arrow.
+        Hud.Reading plain = Hud.read(Arrays.asList("목적지", "창원역", "남은 시간", "23분", "도착 예정 오후 3:20"), now);
+        Check.that(plain.active, "the labelled screen is active");
+        Check.eq(null, plain.turnDir, "목적지 and 도착 예정 labels give no arrow");
+        Check.eq(null, plain.turnDistance, "no turn distance invented");
+
+        // A turn word in passenger or review text is never read.
+        Hud.Reading pickup = Hud.read(Arrays.asList("손님 위치로 우회전 100m", "남은 시간", "3분"), now);
+        Check.that(!pickup.active, "pick-up guidance is inactive");
+        Check.eq(null, pickup.turnDir, "inactive has no turn direction");
+        Check.eq(null, pickup.turnDistance, "inactive has no turn distance");
+        Check.eq(null, Hud.extractTurn(Collections.singletonList("지난 길안내는 어떠셨나요? 우회전 100m")).dir,
+                "a review card is no turn");
+        Check.eq(null, Hud.extractTurn(Collections.singletonList("출발 0m 현동2천2교 방면")).dir,
+                "extractTurn ignores the departure line");
     }
 
     private static void labeledScreen() {
@@ -89,6 +198,8 @@ final class HudRulesTest {
         Check.eq(23, r.remainingMin, "remaining minutes from the label");
         Check.eq("12.3km", r.remainingDistance, "the distance is normalised to km");
         Check.eq(62, r.speedKmh, "a 속도 label with km/h reads");
+        Check.eq(null, r.turnDir, "a labelled screen without a turn cue has no turn_dir");
+        Check.eq(null, r.turnDistance, "a labelled screen without a turn cue has no turn_distance");
 
         Hud.Reading oneHour = Hud.read(Arrays.asList("남은 시간", "1시간 5분", "남은 거리 12.3km"), 1798250000000L);
         Check.that(oneHour.active, "an hour-plus screen is active");
@@ -110,6 +221,8 @@ final class HudRulesTest {
         Check.eq("200m", r.remainingDistance, "the distance during arrival");
         Check.eq(null, r.remainingMin, "no minutes are invented");
         Check.eq(null, r.speedKmh, "no speed is invented");
+        Check.eq("arrive", r.turnDir, "목적지 부근 is the arrive arrow");
+        Check.eq(null, r.turnDistance, "no turn distance on 목적지 부근");
     }
 
     private static void clockAndSpeed() {
@@ -154,6 +267,8 @@ final class HudRulesTest {
             Check.eq(null, r.remainingMin, "inactive has no minutes: " + Arrays.toString(lines));
             Check.eq(null, r.remainingDistance, "inactive has no distance: " + Arrays.toString(lines));
             Check.eq(null, r.speedKmh, "inactive has no speed: " + Arrays.toString(lines));
+            Check.eq(null, r.turnDir, "inactive has no turn direction: " + Arrays.toString(lines));
+            Check.eq(null, r.turnDistance, "inactive has no turn distance: " + Arrays.toString(lines));
             Check.eq(now, r.updatedAtMs, "inactive carries its timestamp");
         }
     }
@@ -161,9 +276,15 @@ final class HudRulesTest {
     private static void stateTransitions() {
         Hud.reset();
         Check.that(!Hud.current().active, "the relay starts inactive");
-        Hud.Reading a = new Hud.Reading(true, "10:32", 7, "2.4km", 48, 100L);
+        Hud.Reading a = new Hud.Reading(true, "10:32", 7, "2.4km", 48, "right", "43m", 100L);
         Hud.publish(a);
         Check.eq(a, Hud.current(), "publishing an active reading replaces it");
+        Hud.Reading fresh = Hud.current().refreshed(150L);
+        Check.eq(150L, fresh.updatedAtMs, "refreshed restamps the time");
+        Check.eq("right", fresh.turnDir, "refreshed keeps turn_dir");
+        Check.eq("43m", fresh.turnDistance, "refreshed keeps turn_distance");
+        Check.eq("2.4km", fresh.remainingDistance, "refreshed keeps the other fields");
+        Hud.publish(fresh);
         Hud.publish(Hud.inactive(200L));
         Check.that(!Hud.current().active, "publishing an inactive reading turns it off");
         Check.eq(200L, Hud.current().updatedAtMs, "the inactive reading carries the new time");
@@ -180,12 +301,14 @@ final class HudRulesTest {
         try {
             int port = server.boundPort();
             Check.that(port > 0, "the bound port is known");
-            Hud.Reading active = new Hud.Reading(true, "10:32", 7, "2.4km", 48, 1798250000000L);
+            Hud.Reading active = new Hud.Reading(true, "10:32", 7, "2.4km", 48, "left", "120m", 1798250000000L);
             Hud.publish(active);
             String[] ok = get(port, "GET /hud HTTP/1.1\r\nHost: phone\r\n\r\n");
             Check.that(ok[0].startsWith("HTTP/1.1 200 OK"), "GET /hud answers 200: " + ok[0]);
             Check.that(ok[0].contains("Content-Type: application/json; charset=utf-8"), "the content type header");
             Check.eq(Hud.toJson(active), ok[1], "the body is the active reading");
+            Check.that(ok[1].contains("\"turn_dir\":\"left\",\"turn_distance\":\"120m\""),
+                    "the socket serves turn_dir and turn_distance: " + ok[1]);
 
             Hud.publish(Hud.inactive(1798250001000L));
             String[] off = get(port, "GET /hud HTTP/1.1\r\nHost: phone\r\n\r\n");

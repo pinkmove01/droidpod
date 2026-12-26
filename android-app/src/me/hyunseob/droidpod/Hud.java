@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
  *
  * <p>Only the numeric navigation facts leave the phone: whether guidance is
  * running, the arrival clock (HH:mm), remaining minutes, remaining distance,
- * speed and when the reading was taken. No destination name, passenger
- * detail or coordinate is ever put in the document.
+ * speed, the next turn (a fixed direction word and its distance) and when the
+ * reading was taken. No destination name, road name, passenger detail or
+ * coordinate is ever put in the document.
  *
  * <p>Nothing here touches Android, so the plain-JVM tests cover the parsing,
  * the JSON and the HTTP reply directly. The screen walking is in
@@ -31,6 +32,16 @@ final class Hud {
     static final int MAX_SPEED_KMH = 300;
     static final int MAX_REMAINING_MINUTES = 24 * 60;
 
+    // The fixed turn_dir words the tablet draws an arrow from. Only these leave the phone.
+    static final String TURN_LEFT = "left";
+    static final String TURN_RIGHT = "right";
+    static final String TURN_SLIGHT_LEFT = "slight_left";
+    static final String TURN_SLIGHT_RIGHT = "slight_right";
+    static final String TURN_STRAIGHT = "straight";
+    static final String TURN_UTURN = "uturn";
+    static final String TURN_EXIT = "exit";
+    static final String TURN_ARRIVE = "arrive";
+
     /** One reading of the navigation screen, frozen so any thread can serve it. */
     static final class Reading {
         final boolean active;
@@ -40,22 +51,34 @@ final class Hud {
         /** e.g. "2.4km" or "300m", or null. */
         final String remainingDistance;
         final Integer speedKmh;
+        /** One of the TURN_* words, or null when no turn cue was on the screen. */
+        final String turnDir;
+        /** Distance to the next turn, e.g. "43m" or "1.2km", or null. */
+        final String turnDistance;
         /** Wall clock when this reading was taken (ms since epoch). */
         final long updatedAtMs;
 
         Reading(boolean active, String eta, Integer remainingMin, String remainingDistance,
-                Integer speedKmh, long updatedAtMs) {
+                Integer speedKmh, String turnDir, String turnDistance, long updatedAtMs) {
             this.active = active;
             this.eta = eta;
             this.remainingMin = remainingMin;
             this.remainingDistance = remainingDistance;
             this.speedKmh = speedKmh;
+            this.turnDir = turnDir;
+            this.turnDistance = turnDistance;
             this.updatedAtMs = updatedAtMs;
+        }
+
+        /** The same reading stamped with a new time. */
+        Reading refreshed(long nowWallMs) {
+            return new Reading(active, eta, remainingMin, remainingDistance, speedKmh,
+                    turnDir, turnDistance, nowWallMs);
         }
     }
 
     private static final Reading EMPTY =
-            new Reading(false, null, null, null, null, 0L);
+            new Reading(false, null, null, null, null, null, null, 0L);
     private static final AtomicReference<Reading> CURRENT = new AtomicReference<>(EMPTY);
 
     /** What the HUD server serves now. */
@@ -74,7 +97,7 @@ final class Hud {
     }
 
     static Reading inactive(long nowWallMs) {
-        return new Reading(false, null, null, null, null, nowWallMs);
+        return new Reading(false, null, null, null, null, null, null, nowWallMs);
     }
 
     // ---------------------------------------------------------------- parsing
@@ -107,7 +130,9 @@ final class Hud {
         String remainingDistance = extractDistance(lines);
         Integer speed = extractSpeed(lines);
         String eta = extractEtaClock(lines, nowWallMs, remainingMin);
-        return new Reading(true, eta, remainingMin, remainingDistance, speed, nowWallMs);
+        Turn turn = extractTurn(lines);
+        return new Reading(true, eta, remainingMin, remainingDistance, speed,
+                turn.dir, turn.distance, nowWallMs);
     }
 
     /** A turn banner ("우회전 391m 현동4길 방면"), pick-up wording or a review card is never read. */
@@ -301,6 +326,109 @@ final class Hud {
         return null;
     }
 
+    // ---------------------------------------------------------------- turn arrow
+
+    /** The next turn on the guidance screen: a fixed direction word and its distance. */
+    static final class Turn {
+        final String dir;
+        final String distance;
+
+        Turn(String dir, String distance) {
+            this.dir = dir;
+            this.distance = distance;
+        }
+    }
+
+    private static final Turn NO_TURN = new Turn(null, null);
+
+    /** "약한 좌회전", "좌측 방향", "왼쪽 방향" — a gentle left, never the plain 좌회전. */
+    private static final Pattern CUE_SLIGHT_LEFT = Pattern.compile("약한\\s*좌회전|좌측\\s*방향|왼쪽\\s*방향");
+    /** "약한 우회전", "우측 방향", "오른쪽 방향". */
+    private static final Pattern CUE_SLIGHT_RIGHT = Pattern.compile("약한\\s*우회전|우측\\s*방향|오른쪽\\s*방향");
+    /** "유턴", "U턴", "U-턴". */
+    private static final Pattern CUE_UTURN = Pattern.compile("유턴|U\\s*[-·]?\\s*턴", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CUE_LEFT = Pattern.compile("좌회전");
+    private static final Pattern CUE_RIGHT = Pattern.compile("우회전");
+    private static final Pattern CUE_STRAIGHT = Pattern.compile("직진");
+    /** "진출", "나들목", "출구", and the standalone Latin "IC" (not inside another word). */
+    private static final Pattern CUE_EXIT = Pattern.compile("진출|나들목|출구|(?<![A-Za-z])IC(?![A-Za-z])");
+
+    private static final Pattern[] TURN_CUE_PATTERNS = {
+        CUE_SLIGHT_LEFT, CUE_SLIGHT_RIGHT, CUE_UTURN, CUE_LEFT, CUE_RIGHT, CUE_STRAIGHT, CUE_EXIT
+    };
+    private static final String[] TURN_CUE_DIRS = {
+        TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_EXIT
+    };
+
+    /** Wording that only shows when the destination is right ahead. */
+    private static final String[] ARRIVE_CUES = {
+        "목적지 부근", "목적지 근처", "목적지에 도착", "목적지 도착", "목적지까지 얼마",
+        "도착지 부근", "도착지 근처", "도착지에 도착", "곧 도착", "곧 목적지",
+        "잠시 후 도착", "도착 임박", "도착임박", "도착했습니다"
+    };
+    /** "도착 50m" / "목적지까지 100m": an arrival countdown with its own distance. */
+    private static final Pattern ARRIVE_DISTANCE_LINE = Pattern.compile(
+            "^(?:목적지|도착지|도착)(?:\\s*까지)?\\s*\\d+(?:\\.\\d+)?\\s*(?:km|KM|Km|킬로미터|킬로|m|미터)"
+                    + "(?:\\s*(?:앞|전|남음|남은 거리))?\\s*$");
+
+    /**
+     * A line that is never a turn instruction: the departure cue
+     * ("출발 0m 현동2천2교 방면"), passenger text or a past-trip card.
+     */
+    private static boolean skipTurnLine(String line) {
+        if (line == null) return true;
+        String s = line.trim();
+        if (s.isEmpty()) return true;
+        if (s.startsWith("출발")) return true;
+        if (s.contains("손님") || s.contains("승객")) return true;
+        if (s.contains("출발지") || s.contains("픽업")) return true;
+        if (s.contains("어떠셨") || s.contains("어땠나요")) return true;
+        if (s.contains("소요")) return true;
+        return false;
+    }
+
+    /** The turn direction named in one line, or null. */
+    static String turnDirIn(String line) {
+        if (line == null) return null;
+        String bestDir = null;
+        int bestAt = Integer.MAX_VALUE;
+        for (int i = 0; i < TURN_CUE_PATTERNS.length; i++) {
+            Matcher m = TURN_CUE_PATTERNS[i].matcher(line);
+            if (!m.find()) continue;
+            int at = m.start();
+            // The earliest cue on the line wins; at the same place the table order does
+            // (so "약한 좌회전" is slight_left, not the plain 좌회전 inside it).
+            if (at < bestAt) {
+                bestAt = at;
+                bestDir = TURN_CUE_DIRS[i];
+            }
+        }
+        if (bestDir != null) return bestDir;
+        for (String w : ARRIVE_CUES) {
+            if (line.contains(w)) return TURN_ARRIVE;
+        }
+        if (ARRIVE_DISTANCE_LINE.matcher(line.trim()).matches()) return TURN_ARRIVE;
+        return null;
+    }
+
+    /**
+     * The next turn from the guidance screen: direction (one of the TURN_* words)
+     * and its distance ("43m", "1.2km") or null. Reads the turn cue line
+     * ("우회전 43m", or a road sign "우회전 391m 현동4길 방면" — only the direction
+     * and distance are kept, never the road name). The departure line
+     * ("출발 0m 현동2천2교 방면") is not a turn.
+     */
+    static Turn extractTurn(List<String> rawLines) {
+        List<String> lines = Announcement.lines(rawLines);
+        for (String line : lines) {
+            if (skipTurnLine(line)) continue;
+            String dir = turnDirIn(line);
+            if (dir == null) continue;
+            return new Turn(dir, distanceIn(line));
+        }
+        return NO_TURN;
+    }
+
     // ---------------------------------------------------------------- JSON & HTTP
 
     /** The exact document the tablet parses. Nulls are written out, never omitted. */
@@ -313,6 +441,8 @@ final class Hud {
         sb.append(",\"remaining_distance\":")
                 .append(x.remainingDistance == null ? "null" : quote(x.remainingDistance));
         sb.append(",\"speed_kmh\":").append(x.speedKmh == null ? "null" : x.speedKmh.toString());
+        sb.append(",\"turn_dir\":").append(x.turnDir == null ? "null" : quote(x.turnDir));
+        sb.append(",\"turn_distance\":").append(x.turnDistance == null ? "null" : quote(x.turnDistance));
         sb.append(",\"updated_at_ms\":").append(x.updatedAtMs);
         sb.append('}');
         return sb.toString();
