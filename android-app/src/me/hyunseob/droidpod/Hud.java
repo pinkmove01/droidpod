@@ -18,6 +18,12 @@ import java.util.regex.Pattern;
  * reading was taken. No destination name, road name, passenger detail or
  * coordinate is ever put in the document.
  *
+ * <p>When Kakao Navi is minimized to its mini-bar while it is still guiding,
+ * the mini-bar shows only the next turn ("↱ 43m") and never the arrival clock,
+ * remaining time or distance. While its "길안내 주행 중" notification is still
+ * up, {@link #keepAlive} keeps serving the last full-screen reading (freshly
+ * stamped) with the turn taken live from the mini-bar.
+ *
  * <p>Nothing here touches Android, so the plain-JVM tests cover the parsing,
  * the JSON and the HTTP reply directly. The screen walking is in
  * {@link PhoneAccessibilityService} and the socket is in {@link HudServer}.
@@ -75,6 +81,30 @@ final class Hud {
             return new Reading(active, eta, remainingMin, remainingDistance, speedKmh,
                     turnDir, turnDistance, nowWallMs);
         }
+
+        /**
+         * The same reading kept alive while Kakao Navi is minimized to its
+         * mini-bar: freshly stamped, with the mini-bar's turn when it shows one
+         * and the last known turn otherwise.
+         */
+        Reading keptAlive(long nowWallMs, Turn miniBarTurn) {
+            if (miniBarTurn != null && miniBarTurn.dir != null) {
+                return new Reading(active, eta, remainingMin, remainingDistance, speedKmh,
+                        miniBarTurn.dir, miniBarTurn.distance, nowWallMs);
+            }
+            return refreshed(nowWallMs);
+        }
+    }
+
+    /**
+     * What the relay serves while Kakao Navi is minimized to its mini-bar: the
+     * last full-screen reading, re-stamped now so the tablet does not mark it
+     * stale, with the mini-bar's next turn when it shows one. Null when the
+     * navigation notification is gone or there was no active reading to keep.
+     */
+    static Reading keepAlive(Reading last, boolean navNotificationActive, Turn miniBarTurn, long nowWallMs) {
+        if (last == null || !last.active || !navNotificationActive) return null;
+        return last.keptAlive(nowWallMs, miniBarTurn);
     }
 
     private static final Reading EMPTY =
@@ -353,11 +383,26 @@ final class Hud {
     /** "진출", "나들목", "출구", and the standalone Latin "IC" (not inside another word). */
     private static final Pattern CUE_EXIT = Pattern.compile("진출|나들목|출구|(?<![A-Za-z])IC(?![A-Za-z])");
 
+    /**
+     * Arrow glyphs the minimized mini-bar draws beside the distance instead of
+     * a word: "↱ 43m". ↰ ↱ are the turn arrows, ↖ ↗ the gentle ones, ↩ ↪ U-turn.
+     */
+    private static final Pattern CUE_ARROW_SLIGHT_LEFT = Pattern.compile("↖");
+    private static final Pattern CUE_ARROW_SLIGHT_RIGHT = Pattern.compile("↗");
+    private static final Pattern CUE_ARROW_UTURN = Pattern.compile("[↩↪]");
+    private static final Pattern CUE_ARROW_LEFT = Pattern.compile("[↰←⬅]");
+    private static final Pattern CUE_ARROW_RIGHT = Pattern.compile("[↱→➡]");
+    private static final Pattern CUE_ARROW_STRAIGHT = Pattern.compile("[↑⬆]");
+
     private static final Pattern[] TURN_CUE_PATTERNS = {
-        CUE_SLIGHT_LEFT, CUE_SLIGHT_RIGHT, CUE_UTURN, CUE_LEFT, CUE_RIGHT, CUE_STRAIGHT, CUE_EXIT
+        CUE_SLIGHT_LEFT, CUE_SLIGHT_RIGHT, CUE_UTURN, CUE_LEFT, CUE_RIGHT, CUE_STRAIGHT, CUE_EXIT,
+        CUE_ARROW_SLIGHT_LEFT, CUE_ARROW_SLIGHT_RIGHT, CUE_ARROW_UTURN,
+        CUE_ARROW_LEFT, CUE_ARROW_RIGHT, CUE_ARROW_STRAIGHT
     };
     private static final String[] TURN_CUE_DIRS = {
-        TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_EXIT
+        TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_EXIT,
+        TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_UTURN,
+        TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT
     };
 
     /** Wording that only shows when the destination is right ahead. */
@@ -427,6 +472,30 @@ final class Hud {
             return new Turn(dir, distanceIn(line));
         }
         return NO_TURN;
+    }
+
+    /** A line that holds only a distance, like the "43m" beside the mini-bar's arrow. */
+    private static final Pattern PURE_DISTANCE_LINE = Pattern.compile(
+            "^\\s*\\d+(?:\\.\\d+)?\\s*(?:km|KM|Km|킬로미터|킬로|m|미터)\\s*$");
+
+    /**
+     * The next turn read from Kakao Navi's minimized mini-bar. It shows only
+     * the next turn ("출발 0m" and "↱ 43m"), never the arrival clock, remaining
+     * time or remaining distance. The same rules as {@link #extractTurn} apply;
+     * when the arrow and its distance sit on separate lines they are paired.
+     */
+    static Turn extractMiniBarTurn(List<String> rawLines) {
+        List<String> lines = Announcement.lines(rawLines);
+        Turn t = extractTurn(lines);
+        if (t.dir == null) return NO_TURN;
+        if (t.distance != null) return t;
+        for (String line : lines) {
+            if (skipTurnLine(line)) continue;
+            if (PURE_DISTANCE_LINE.matcher(line).matches()) {
+                return new Turn(t.dir, distanceIn(line));
+            }
+        }
+        return t;
     }
 
     // ---------------------------------------------------------------- JSON & HTTP

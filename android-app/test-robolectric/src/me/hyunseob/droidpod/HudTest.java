@@ -8,10 +8,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Notification;
 import android.content.Context;
+import android.graphics.Rect;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.Process;
+import android.os.UserHandle;
+import android.service.notification.StatusBarNotification;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -208,6 +214,194 @@ public class HudTest {
         idle(500);
         assertTrue("once it can be read, the reading is published", Hud.current().active);
         assertEquals(Integer.valueOf(48), Hud.current().speedKmh);
+    }
+
+    /** A notification Kakao Navi posts while it is guiding: title "길안내 주행 중". */
+    private static StatusBarNotification naviNotification(int id, String title, String text) {
+        Notification n = new Notification.Builder(TestApp.app(), "c")
+                .setContentTitle(title).setContentText(text).build();
+        return new StatusBarNotification(NAVI, NAVI, id, null, 10100 + id, 1, 0, n,
+                UserHandle.getUserHandleForUid(Process.myUid()), 1_765_500_000_000L + id);
+    }
+
+    /** The mini-bar Kakao Navi shrinks to: a small system window over another app. */
+    private static void addMiniBar(A11y a, String... lines) {
+        a.window(AccessibilityWindowInfo.TYPE_SYSTEM, NAVI, new Rect(562, 704, 934, 998),
+                textScreen(NAVI, lines));
+    }
+
+    private static String[] guidingScreen() {
+        return new String[] {"출발 0m 현동2천2교 방면", "우회전 43m", "오후 12:31 26km 35분 남음", "시속 0km"};
+    }
+
+    @Test
+    public void miniBarKeepsTheLastReadingWhileTheGuidanceNotificationIsUp() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        try {
+            StatusBarNotification notif =
+                    naviNotification(7, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비");
+            listener.onNotificationPosted(notif);
+
+            // Full-screen Kakao Navi guidance: the whole reading is readable.
+            a.clear().app("Kakao Navi", textScreen(NAVI, guidingScreen()));
+            a.service.onAccessibilityEvent(event(NAVI));
+            idle(500);
+            Hud.Reading full = Hud.current();
+            assertTrue(full.active);
+            assertEquals("12:31", full.eta);
+            assertEquals(Integer.valueOf(35), full.remainingMin);
+            assertEquals("26km", full.remainingDistance);
+            assertEquals(Integer.valueOf(0), full.speedKmh);
+            assertEquals("right", full.turnDir);
+            assertEquals("43m", full.turnDistance);
+
+            // Minimized to the mini-bar over another app (no accessibility event of its own:
+            // the 2 s recheck has to notice). The mini-bar exposes no text here.
+            a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+            addMiniBar(a);
+            idle(2500);
+            assertTrue("the reading stays active in the mini-bar", Hud.current().active);
+            assertEquals("12:31", Hud.current().eta);
+            assertEquals(Integer.valueOf(35), Hud.current().remainingMin);
+            assertEquals("26km", Hud.current().remainingDistance);
+            assertEquals(Integer.valueOf(0), Hud.current().speedKmh);
+            assertEquals("right", Hud.current().turnDir);
+            assertEquals("43m", Hud.current().turnDistance);
+            long miniStamp = Hud.current().updatedAtMs;
+            assertTrue("updated_at_ms is not older after minimizing", miniStamp >= full.updatedAtMs);
+            Hud.Reading firstMini = Hud.current();
+
+            // Well past the 10 s grace it is still active, and freshly stamped every 2 s
+            // so the tablet never calls it stale.
+            idle(12_000);
+            assertTrue("still active 14 s after minimizing", Hud.current().active);
+            assertEquals("12:31", Hud.current().eta);
+            assertEquals(Integer.valueOf(35), Hud.current().remainingMin);
+            assertEquals("26km", Hud.current().remainingDistance);
+            assertNotSame("the kept reading is re-published so the stamp stays fresh",
+                    firstMini, Hud.current());
+            assertTrue("updated_at_ms moves on while kept alive",
+                    Hud.current().updatedAtMs > miniStamp);
+        } finally {
+            PhoneAccessibilityService.instance = null;
+        }
+    }
+
+    @Test
+    public void miniBarTurnIsReadLiveWhileTheRestOfTheReadingIsKept() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        try {
+            listener.onNotificationPosted(
+                    naviNotification(8, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+            a.clear().app("Kakao Navi", textScreen(NAVI, guidingScreen()));
+            a.service.onAccessibilityEvent(event(NAVI));
+            idle(500);
+            assertTrue(Hud.current().active);
+            assertEquals("43m", Hud.current().turnDistance);
+
+            // Minimized to the mini-bar, which shows "출발 0m" and "↱ 120m".
+            a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+            addMiniBar(a, "출발 0m", "↱ 120m");
+            idle(2500);
+            assertTrue(Hud.current().active);
+            assertEquals("the mini-bar's turn updates live", "right", Hud.current().turnDir);
+            assertEquals("the mini-bar's turn distance updates live", "120m", Hud.current().turnDistance);
+            assertEquals("eta is kept from the full screen", "12:31", Hud.current().eta);
+            assertEquals("remaining minutes are kept", Integer.valueOf(35), Hud.current().remainingMin);
+            assertEquals("remaining distance is kept", "26km", Hud.current().remainingDistance);
+            assertEquals("speed is kept", Integer.valueOf(0), Hud.current().speedKmh);
+
+            // The mini-bar changes its arrow: picked up on the next recheck.
+            a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+            addMiniBar(a, "출발 0m", "↰ 80m");
+            idle(2500);
+            assertEquals("left", Hud.current().turnDir);
+            assertEquals("80m", Hud.current().turnDistance);
+
+            // A mini-bar with no readable turn text keeps the last known turn cleanly.
+            a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+            addMiniBar(a, "출발 0m");
+            idle(2500);
+            assertTrue(Hud.current().active);
+            assertEquals("left", Hud.current().turnDir);
+            assertEquals("80m", Hud.current().turnDistance);
+            assertEquals("12:31", Hud.current().eta);
+        } finally {
+            PhoneAccessibilityService.instance = null;
+        }
+    }
+
+    @Test
+    public void miniBarReadingExpiresAfterTheGraceOnceTheGuidanceNotificationIsGone() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        try {
+            StatusBarNotification notif =
+                    naviNotification(9, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비");
+            listener.onNotificationPosted(notif);
+            a.clear().app("Kakao Navi", textScreen(NAVI, guidingScreen()));
+            a.service.onAccessibilityEvent(event(NAVI));
+            idle(500);
+            assertTrue(Hud.current().active);
+
+            a.clear().app("Other", textScreen(OTHER_APP, "설정"));
+            addMiniBar(a, "출발 0m", "↱ 120m");
+            idle(2500);
+            assertTrue("kept alive by the notification", Hud.current().active);
+            idle(12_000);
+            assertTrue("still alive 14 s into the mini-bar", Hud.current().active);
+
+            // The trip ends: 길안내 주행 중 goes away. The 10 s grace runs, then inactive.
+            listener.onNotificationRemoved(notif);
+            idle(500);
+            assertTrue("inside the end grace the last reading is still served", Hud.current().active);
+            idle(8000);
+            assertTrue("8.5 s after the notification is gone, still inside the 10 s grace", Hud.current().active);
+            idle(3000);
+            assertFalse("after the grace the relay reports inactive", Hud.current().active);
+            assertNull(Hud.current().eta);
+            assertNull(Hud.current().remainingMin);
+            assertNull(Hud.current().remainingDistance);
+            assertNull(Hud.current().speedKmh);
+            assertNull(Hud.current().turnDir);
+            assertNull(Hud.current().turnDistance);
+            idle(5000);
+            assertFalse("it stays inactive", Hud.current().active);
+        } finally {
+            PhoneAccessibilityService.instance = null;
+        }
+    }
+
+    @Test
+    public void naviFullScreenWithoutGuidanceIsNotKeptAliveByTheNotification() {
+        A11y a = new A11y();
+        PhoneAccessibilityService.instance = a.service;
+        NotificationBridgeService listener = NotificationBridgeService.instance;
+        try {
+            listener.onNotificationPosted(
+                    naviNotification(10, "길안내 주행 중", "빠르고 즐거운 운전, 카카오내비"));
+            a.clear().app("Kakao Navi", textScreen(NAVI, guidingScreen()));
+            a.service.onAccessibilityEvent(event(NAVI));
+            idle(500);
+            assertTrue(Hud.current().active);
+
+            // Kakao Navi itself in front on its search home: the full screen is readable
+            // and is not guidance, so the notification does not keep the old reading.
+            a.clear().app("Kakao Navi", textScreen(NAVI, "카카오내비", "목적지를 검색하세요"));
+            a.service.onAccessibilityEvent(event(NAVI));
+            idle(500);
+            assertTrue("inside the grace", Hud.current().active);
+            idle(11_000);
+            assertFalse("Kakao Navi in front without guidance ends after the 10 s grace",
+                    Hud.current().active);
+        } finally {
+            PhoneAccessibilityService.instance = null;
+        }
     }
 
     @Test

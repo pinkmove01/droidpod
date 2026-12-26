@@ -28,6 +28,7 @@ final class HudRulesTest {
         etaFallback();
         inactiveStates();
         stateTransitions();
+        miniBarKeepAlive();
         server();
     }
 
@@ -292,6 +293,89 @@ final class HudRulesTest {
         Check.eq(200L, Hud.current().updatedAtMs, "a null reading changes nothing");
         Hud.reset();
         Check.eq(0L, Hud.current().updatedAtMs, "reset clears the reading");
+    }
+
+    /** The mini-bar Kakao Navi shrinks to while still guiding: only "출발 0m" and "↱ 43m". */
+    private static void miniBarKeepAlive() {
+        long now = 1798250000000L;
+
+        // The mini-bar's own turn line: an arrow glyph and the distance, nothing else.
+        String[][] miniTurns = {
+            {"↱ 120m", "right", "120m"},
+            {"↰ 80m", "left", "80m"},
+            {"↑ 300m", "straight", "300m"},
+            {"↖ 200m", "slight_left", "200m"},
+            {"↗ 200m", "slight_right", "200m"},
+            {"↩ 50m", "uturn", "50m"},
+            {"→ 1.2km", "right", "1.2km"},
+            {"← 300m", "left", "300m"},
+            {"⬆ 400m", "straight", "400m"},
+            {"우회전 120m", "right", "120m"},
+        };
+        for (String[] c : miniTurns) {
+            Hud.Turn t = Hud.extractMiniBarTurn(Arrays.asList("출발 0m", c[0]));
+            Check.eq(c[1], t.dir, "mini-bar turn_dir for: " + c[0]);
+            Check.eq(c[2], t.distance, "mini-bar turn_distance for: " + c[0]);
+        }
+        // Arrow and distance on separate nodes are paired.
+        Hud.Turn split = Hud.extractMiniBarTurn(Arrays.asList("출발 0m", "↱", "120m"));
+        Check.eq("right", split.dir, "a mini-bar arrow node gives the direction");
+        Check.eq("120m", split.distance, "the distance node beside the arrow is paired");
+        Hud.Turn glyphOnly = Hud.extractMiniBarTurn(Collections.singletonList("↱"));
+        Check.eq("right", glyphOnly.dir, "a bare arrow still gives the direction");
+        Check.eq(null, glyphOnly.distance, "a bare arrow has no distance");
+
+        // The mini-bar has no turn to show: the caller keeps the last known turn.
+        Check.eq(null, Hud.extractMiniBarTurn(Arrays.asList("출발 0m")).dir,
+                "출발 0m alone is not a turn");
+        Check.eq(null, Hud.extractMiniBarTurn(Arrays.asList("출발 0m 현동2천2교 방면")).dir,
+                "the departure banner is not a turn");
+        Check.eq(null, Hud.extractMiniBarTurn(Collections.<String>emptyList()).dir,
+                "an empty mini-bar gives no turn");
+        Check.eq(null, Hud.extractMiniBarTurn(Collections.singletonList("120m")).dir,
+                "a distance with no arrow gives no turn");
+
+        // While the "길안내 주행 중" notification is up, the last full-screen reading is kept.
+        Hud.Reading last = new Hud.Reading(true, "12:31", 35, "26km", 0, "left", "43m", 100L);
+        Hud.Turn mini = Hud.extractMiniBarTurn(Arrays.asList("출발 0m", "↱ 120m"));
+        Hud.Reading kept = Hud.keepAlive(last, true, mini, now);
+        Check.that(kept != null && kept.active, "the reading stays active while the notification is up");
+        Check.eq("12:31", kept.eta, "keepAlive keeps eta");
+        Check.eq(35, kept.remainingMin, "keepAlive keeps remaining_min");
+        Check.eq("26km", kept.remainingDistance, "keepAlive keeps remaining_distance");
+        Check.eq(0, kept.speedKmh, "keepAlive keeps speed_kmh");
+        Check.eq("right", kept.turnDir, "keepAlive takes the turn_dir from the mini-bar");
+        Check.eq("120m", kept.turnDistance, "keepAlive takes the turn_distance from the mini-bar");
+        Check.eq(now, kept.updatedAtMs, "keepAlive stamps updated_at_ms fresh");
+        Check.eq("{\"active\":true,\"eta\":\"12:31\",\"remaining_min\":35,\"remaining_distance\":\"26km\","
+                        + "\"speed_kmh\":0,\"turn_dir\":\"right\",\"turn_distance\":\"120m\","
+                        + "\"updated_at_ms\":1798250000000}", Hud.toJson(kept),
+                "the kept reading has the same JSON contract, in contract key order");
+
+        // A mini-bar with no readable turn keeps the last known turn cleanly.
+        Hud.Reading keptTurn = Hud.keepAlive(last, true, null, now);
+        Check.eq("left", keptTurn.turnDir, "no mini-bar turn keeps the last turn_dir");
+        Check.eq("43m", keptTurn.turnDistance, "no mini-bar turn keeps the last turn_distance");
+        Check.eq("left", Hud.keepAlive(last, true, Hud.extractMiniBarTurn(Collections.singletonList("출발 0m")), now).turnDir,
+                "a mini-bar without a turn keeps the last direction");
+        Check.eq(now, keptTurn.updatedAtMs, "the kept reading is re-stamped even without a turn");
+
+        // Without the notification, or without an active reading, nothing is kept.
+        Check.eq(null, Hud.keepAlive(last, false, mini, now),
+                "no navigation notification keeps nothing");
+        Check.eq(null, Hud.keepAlive(Hud.inactive(100L), true, mini, now),
+                "an inactive reading is not kept alive");
+        Check.eq(null, Hud.keepAlive(null, true, mini, now), "a null reading is not kept alive");
+
+        // The navigation notification wording that keeps it alive is Kakao Navi's own.
+        Check.that(Announcement.looksLikeActiveGuidance(
+                        Arrays.asList("길안내 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "길안내 주행 중 is an active navigation notification");
+        Check.that(!Announcement.looksLikeActiveGuidance(
+                        Arrays.asList("안전운전 주행 중", "빠르고 즐거운 운전, 카카오내비")),
+                "안전운전 주행 중 does not keep the HUD alive");
+        Check.that(!Announcement.looksLikeActiveGuidance(Collections.<String>emptyList()),
+                "an empty notification list is not active guidance");
     }
 
     private static void server() throws RuntimeException {

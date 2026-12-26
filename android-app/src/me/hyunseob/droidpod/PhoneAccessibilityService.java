@@ -736,10 +736,13 @@ public class PhoneAccessibilityService extends AccessibilityService {
         postAnnouncementScan(wait);
     }
 
-    /** Called by the notification listener for each posted notification. */
+    /** Called by the notification listener for each posted or removed notification. */
     static void notifyAnnouncementNotification(String pkg) {
         PhoneAccessibilityService ax = instance;
-        if (ax != null) ax.scheduleAnnouncementNotificationScan(pkg);
+        if (ax != null) {
+            ax.scheduleAnnouncementNotificationScan(pkg);
+            ax.scheduleHudNotificationScan(pkg);
+        }
     }
 
     /**
@@ -979,6 +982,16 @@ public class PhoneAccessibilityService extends AccessibilityService {
     /** Queues one HUD read after a short quiet period; only the watched apps wake it. */
     private void scheduleHudScan(AccessibilityEvent event) {
         String pkg = event.getPackageName() == null ? "" : event.getPackageName().toString();
+        scheduleHudScanFor(pkg);
+    }
+
+    /** A watched navigation app posted or removed a notification; let the HUD relay look again. */
+    private void scheduleHudNotificationScan(String pkg) {
+        if (!Prefs.hudEnabled(this)) return;
+        scheduleHudScanFor(pkg);
+    }
+
+    private void scheduleHudScanFor(String pkg) {
         if (!Announcement.isTargetPackage(pkg)) return;
         long t = now();
         long wait = HUD_DEBOUNCE_MS;
@@ -1016,9 +1029,11 @@ public class PhoneAccessibilityService extends AccessibilityService {
     /**
      * One pass of the HUD reader: if a watched navigation app is in front and
      * giving route guidance to a destination, turn the screen text into a
-     * small numeric reading and publish it for the local server. The same
-     * guards as the announcer hold: never while the screen is off, never a
-     * protected app and never a protected node.
+     * small numeric reading and publish it for the local server. When Kakao Navi
+     * is minimized to its mini-bar but its "길안내 주행 중" notification is
+     * still up, the last full-screen reading is kept (freshly stamped) with the
+     * turn taken from the mini-bar. The same guards as the announcer hold: never
+     * while the screen is off, never a protected app and never a protected node.
      */
     void runHudScan() {
         hudScanScheduled.set(false);
@@ -1029,18 +1044,34 @@ public class PhoneAccessibilityService extends AccessibilityService {
             return;
         }
         long wall = System.currentTimeMillis();
-        Hud.Reading reading = readHudScreen(wall);
+        List<AccessibilityWindowInfo> ws = hudWindows();
+        Hud.Reading reading = ws == null ? null : readHudScreen(wall, ws);
         if (reading != null && reading.active) {
             hudGuidanceMissSince = 0L;
             Hud.publish(reading);
             postHudScan(HUD_RECHECK_MS);
             return;
         }
+        // Kakao Navi shrank to its mini-bar: the full screen is gone, but its
+        // "길안내 주행 중" notification says guidance is still running. Keep
+        // serving the last full-screen reading with a fresh timestamp, and take
+        // the next turn live from the mini-bar when it exposes one.
+        Hud.Reading last = Hud.current();
+        if (last.active && ws != null && !naviIsFullScreenApp(ws)) {
+            boolean navActive = naviGuidanceNotificationActive();
+            Hud.Turn miniTurn = navActive ? readMiniBarTurn(ws) : null;
+            Hud.Reading kept = Hud.keepAlive(last, navActive, miniTurn, wall);
+            if (kept != null) {
+                hudGuidanceMissSince = 0L;
+                Hud.publish(kept);
+                postHudScan(HUD_RECHECK_MS);
+                return;
+            }
+        }
         // No usable guidance right now: guidance ended, or a momentary popup,
         // rerouting tree or mid-transition window made the screen unreadable.
         // Keep serving the last good snapshot (with a fresh timestamp so the
         // tablet does not call it stale) for the grace period, then go inactive.
-        Hud.Reading last = Hud.current();
         if (!last.active) return;
         if (hudGuidanceMissSince == 0L) hudGuidanceMissSince = t;
         long missedFor = t - hudGuidanceMissSince;
@@ -1054,14 +1085,22 @@ public class PhoneAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * One HUD read of the screen: the navigation reading, or null when nothing
-     * can be read right now (screen off, a protected window or node, another
-     * app in front, or a window mid-transition with no root).
+     * The windows one HUD read may look at, or null when nothing may be read
+     * right now (screen off, or a protected window or node is on screen).
      */
-    private Hud.Reading readHudScreen(long wall) {
+    private List<AccessibilityWindowInfo> hudWindows() {
         if (!isScreenOn()) return null;
         List<AccessibilityWindowInfo> ws = windowsSafe();
         if (sensitiveOnScreen(ws) != null) return null;
+        return ws;
+    }
+
+    /**
+     * One HUD read of the full-screen app: the navigation reading, or null when
+     * nothing can be read (another app in front, or a window mid-transition with
+     * no root).
+     */
+    private Hud.Reading readHudScreen(long wall, List<AccessibilityWindowInfo> ws) {
         AccessibilityWindowInfo win = activeAppWindow(ws);
         String pkg = win == null ? null : windowPackage(win);
         if (win == null || !Announcement.isTargetPackage(pkg)) return null;
@@ -1069,6 +1108,36 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (root == null) return null;
         List<String> texts = collectAnnouncementTexts(root);
         return Hud.read(texts, wall);
+    }
+
+    /** True when Kakao Navi itself is the active full-screen app window. */
+    private static boolean naviIsFullScreenApp(List<AccessibilityWindowInfo> ws) {
+        AccessibilityWindowInfo win = activeAppWindow(ws);
+        return win != null && win.isActive() && Announcement.KAKAO_NAVI.equals(windowPackage(win));
+    }
+
+    /** True while Kakao Navi's own notification says route guidance is still running. */
+    private boolean naviGuidanceNotificationActive() {
+        List<String> notices = NotificationBridgeService.shownTextsFor(this, Announcement.KAKAO_NAVI);
+        return Announcement.looksLikeActiveGuidance(notices);
+    }
+
+    /**
+     * The next turn from Kakao Navi's minimized mini-bar window (a window that
+     * is not the active app: TYPE_SYSTEM on the subphone), or null when there
+     * is no readable mini-bar. A mini-bar with no turn text leaves the last
+     * known turn as it was.
+     */
+    private Hud.Turn readMiniBarTurn(List<AccessibilityWindowInfo> ws) {
+        for (AccessibilityWindowInfo w : ws) {
+            if (w.isActive()) continue;
+            if (!Announcement.KAKAO_NAVI.equals(windowPackage(w))) continue;
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null) continue;
+            Hud.Turn turn = Hud.extractMiniBarTurn(collectAnnouncementTexts(root));
+            if (turn.dir != null) return turn;
+        }
+        return null;
     }
 
     private static boolean isStructuralContentChange(int type, AccessibilityEvent event) {
