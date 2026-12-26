@@ -36,7 +36,7 @@ final class RpcDispatcher {
     static final String PARAM_CALLER_ID = "_caller_id";
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList(
             "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action", "open_app", "open_url",
-            "reply_notification", "read_list", "update"));
+            "reply_notification", "read_list", "update", "volume"));
     private static final Set<String> OVERLAY_ACTIONS = new HashSet<>(Arrays.asList(
             "get_tree", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
             "open_app", "open_url", "read_list", "update"));
@@ -343,6 +343,12 @@ final class RpcDispatcher {
                         + (p.has("item_res_id") ? " item_res_id=" + shorten(p.optString("item_res_id")) : "");
             case "global_action":
                 return p.optString("action");
+            case "volume": {
+                String s = p.optString("action") + " " + p.optString("stream", "media");
+                if (p.has("steps")) s += " x" + p.optInt("steps", 1);
+                if (p.has("level")) s += " level=" + p.optInt("level");
+                return s;
+            }
             case "open_app":
                 return p.optString("app");
             case "open_url": {
@@ -486,6 +492,11 @@ final class RpcDispatcher {
             // Leaves a second to answer in after a check that took all it could.
             return Updater.fromAgent(ctx, p.optString(PARAM_CALLER_ID, ""),
                     Math.max(1000L, deadline - SystemClock.uptimeMillis() - 1000L));
+        }
+
+        if ("volume".equals(action)) {
+            // AudioManager only: needs no accessibility service and touches no screen.
+            return Volume.handle(ctx, p);
         }
 
         if ("get_notifications".equals(action) || "reply_notification".equals(action)) {

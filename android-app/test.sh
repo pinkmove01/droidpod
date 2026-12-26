@@ -35,6 +35,8 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/AutoClick.java" \
   "$PKG/BridgeState.java" \
   "$PKG/GuardText.java" \
+  "$PKG/Hud.java" \
+  "$PKG/HudServer.java" \
   "$PKG/ListMerge.java" \
   "$PKG/LocalLink.java" \
   "$PKG/MainUi.java" \
@@ -47,6 +49,7 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/TsEvents.java" \
   "$PKG/UiStrings.java" \
   "$PKG/UpdateRules.java" \
+  "$PKG/VolumeRules.java" \
   $(find "$DIR/test" -name "*.java")
 java -ea -Ddroidpod.res.dir="$DIR/res" -cp "$OUT" me.hyunseob.droidpod.Tests
 

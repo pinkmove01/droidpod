@@ -1,0 +1,206 @@
+> open the app
+  starts service: .BridgeService
+> tap "Settings"
+== Settings, HUD relay on by default
+ScrollView
+  LinearLayout pad=20,16,20,32
+    LinearLayout
+      LinearLayout
+        Image
+        Text "DroidPod" color=#FFF1F3F5 size=20
+        LinearLayout bg=#FF1E2227 stroke=#FF2A3038/1 pad=3,3,3,3
+          Text "Home" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=14,8,14,8 tappable
+          Text "Settings" color=#FFFFFFFF size=13 highlighted bg=#FF2D333B pad=14,8,14,8 tappable
+      LinearLayout top=18
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18
+          Text "Network" color=#FFF1F3F5 size=16
+          LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=12
+            Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
+            Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
+          Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+          View bg=#FF2A3038 top=16
+          Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
+          LinearLayout top=8
+            Field "droidpod" hint="" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0
+            Button "Save & Restart" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Tailscale node" color=#FFF1F3F5 size=14
+              Text "Clears local Tailscale sign-in state and cached certificates to recover from login errors. Permissions, paired clients, saved scripts and recent activity stay saved." color=#FF9AA4B0 size=12 top=2
+            Button "Reset" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            LinearLayout
+              Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
+              Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Notification webhook" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Pushes each new notification as JSON to a public or tailnet endpoint." color=#FF9AA4B0 size=12 top=4
+          Text "Webhook URL" color=#FF9AA4B0 size=13 top=14
+          Field "" hint="https://example.com/hook" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Signing secret (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="Signs each delivery with HMAC-SHA256" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Apps filter (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.whatsapp, com.kakao.talk" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Leave blank to send every app allowed by Sensitive App Guard." color=#FF9AA4B0 size=12 top=6
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Auto-click" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Presses a button as soon as the text you set appears on screen. DroidPod's own screen, the system UI and apps protected by Sensitive App Guard are never touched." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Continuous auto-click" color=#FFF1F3F5 size=14
+              Text "Keeps watching while the accessibility service is on. Does nothing while the screen is off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Continuous auto-click"
+          View bg=#FF2A3038 top=16
+          Text "Text to watch for" color=#FF9AA4B0 size=13 top=14
+          Field "수락" hint="e.g. Accept" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Presses a button whose text or description is exactly this. Separate several words with commas." color=#FF9AA4B0 size=12 top=6
+          Text "Target app packages (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.example.app" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Empty means any app except DroidPod, the system UI and protected apps. Separate with commas; end an entry with .* to include sub-packages." color=#FF9AA4B0 size=12 top=6
+          Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=14 tappable
+          Text "Off. Turn on Continuous auto-click to press the text as soon as it appears." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Passenger announcement (voice)" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "When route guidance to a destination starts in Kakao Navi, Kakao T Driver, TMAP or Naver Map, plays the built-in departure voice after the delay, and the arrival voice when nearing the destination." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Passenger announcement" color=#FFF1F3F5 size=14
+              Text "Watches Kakao Navi (com.locnall.KimGiSa), Kakao T Driver (com.kakao.taxi.driver), TMAP (com.skt.tmap.ku) and Naver Map (com.nhn.android.nmap) while the accessibility service is on. Guidance to pick up a passenger is skipped." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Passenger announcement"
+          View bg=#FF2A3038 top=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Use bundled voice files (default)" color=#FFF1F3F5 size=14
+              Text "Plays the studio voice recordings included in the app for departure and arrival. Turn off to read the text below with text-to-speech instead." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Use bundled voice files (default)"
+          LinearLayout top=12
+            LinearLayout
+              Text "Include arrival announcement" color=#FFF1F3F5 size=14
+              Text "Plays the arrival announcement once when 2 minutes or less remain or the navigation shows arrival, at least 2 minutes after the departure announcement." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Include arrival announcement"
+          View bg=#FF2A3038 top=16
+          Text "Delay after guidance starts (seconds)" color=#FF9AA4B0 size=13 top=14
+          Field "60" hint="60" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "After route guidance starts, waits this many seconds before announcing. Default 60 seconds (1 min); 5 to 1800." color=#FF9AA4B0 size=12 top=6
+          Text "Announcement text (TTS)" color=#FF9AA4B0 size=13 top=12
+          Field "승객님, 안내 말씀드립니다. 목적지는 {dest}이며, 예상 소요 시간은 약 {eta}입니다. 고객님이 선택하신 경로로 운행 중이며, 혹시 다른 경로를 원하시면 미리 말씀해 주세요. 차 안에 비치된 태블릿으로 TV, 드라마, 영화, 예능까지 시청하실 수 있습니다. 목적지까지 안전하고 편안하게 모시겠습니다. 매일교통 박기사입니다. 감사합니다." hint="Passenger announcement…" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,10,12,10 top=6
+          Text "Used when bundled voice files are off. {dest} is replaced by the destination and {eta} by the remaining time. When either cannot be read, a default announcement without them is played." color=#FF9AA4B0 size=12 top=6
+          Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=14 tappable
+          LinearLayout top=8
+            Button "Test Departure" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Test Arrival" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Turn on Passenger announcement to play it after route guidance starts." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "HUD relay (tablet)" color=#FFF1F3F5 size=16
+            Text "On" color=#FF56D364 size=12
+          Text "Sends the current navigation status from Kakao Navi, Kakao T Driver, TMAP or Naver Map to the back-seat tablet over the phone hotspot: arrival time, remaining minutes and distance, and speed. No destination name or location is sent." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "HUD relay (tablet)" color=#FFF1F3F5 size=14
+              Text "Serves a read-only GET /hud on port 18480 to the local network only while the accessibility service is on. Turn off to stop the server." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="HUD relay (tablet)"
+          Text "Port 18480 · On" color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Scripts" color=#FFF1F3F5 size=16
+            Text "" color=#FF56D364 size=12
+          Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=10
+            LinearLayout
+              Text "Policy" color=#FFF1F3F5 size=14
+              Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
+            Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
+          Text "" color=#FF8B96A3 size=12 top=2
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Updates" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "DroidPod version" color=#FFF1F3F5 size=14
+              Text "This phone has <version>. No check yet." color=#FF9AA4B0 size=12 top=2
+            Button "Check now" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Look for new versions" color=#FFF1F3F5 size=14
+              Text "Asks GitHub once a day which release is the latest. GitHub sees this phone's IP address and nothing else about it." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Look for new versions"
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
+              Text "An agent that may control the phone hears about a new version and can install it. It always gets the latest official release and cannot pick another file." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Let agents update DroidPod"
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout tappable
+            Text "System checks" color=#FFF1F3F5 size=16
+            Text "3/5 ready · Hide" color=#FFF0B072 size=13
+          LinearLayout
+            LinearLayout bg=#FF292014 stroke=#FF543D1D/1 pad=14,12,14,14 top=12
+              Text "Allow restricted settings first (Android 13+)" color=#FFF0B072 size=14
+              Text "Android blocks Accessibility and Notification access for sideloaded apps. Open App info → top-right ⋮ menu → Allow restricted settings. If missing, try switching Accessibility on once and return." color=#FFF1F3F5 size=12 top=4
+              Button "Open App Info" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Notifications" color=#FF9AA4B0 size=14
+            LinearLayout bg=#FF1C2026 stroke=#FF353D47/1 pad=16,14,16,16 top=10
+              LinearLayout
+                Text "" color=#B3FFFFFF size=11 bg=#00000000 stroke=#FF3FB950/2
+                Text "Accessibility service" color=#FFF1F3F5 size=14
+              Text "Turn on DroidPod Accessibility to read and operate the screen." color=#FF9AA4B0 size=13 top=8
+              Button "Open Settings" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=20,0,20,0 top=12 tappable
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Notification access" color=#FF9AA4B0 size=14
+            LinearLayout bg=#00000000 pad=16,6,16,6 top=10
+              LinearLayout
+                Text "✓" color=#FFFFFFFF size=11 bg=#FF1F7A31
+                Text "Battery optimization" color=#FF9AA4B0 size=14
+            LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=16,14,16,16 top=10
+              LinearLayout
+                Text "" color=#B3FFFFFF size=11 bg=#00000000 stroke=#FF56D364/2
+                Text "Tailscale & Funnel" color=#FFF1F3F5 size=14
+              LinearLayout top=10
+                LinearLayout
+                  Spinner tint=#FF56D364
+                  Text "Connecting to Tailscale…" color=#FF9AA4B0 size=13
+        Text "DroidPod v<version> · OAuth 2.0 (PKCE S256) · Standalone tsnet" color=#FF8B96A3 size=12 top=20
+> tap "HUD relay (tablet)"
+  pref hud_enabled: null -> false
+== the HUD relay is turned off (changes)
+              Text "HUD relay (tablet)" color=#FFF1F3F5 size=16
+-             Text "On" color=#FF56D364 size=12
++             Text "Off" color=#FF9AA4B0 size=12
+  ...
+                Text "Serves a read-only GET /hud on port 18480 to the local network only while the accessibility service is on. Turn off to stop the server." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="HUD relay (tablet)"
+-           Text "Port 18480 · On" color=#FF9AA4B0 size=12 top=10
++             Switch "" color=#FFFFFFFF size=14 off desc="HUD relay (tablet)"
++           Text "Port 18480 · Off" color=#FF9AA4B0 size=12 top=10
+> tap "HUD relay (tablet)"
+  pref hud_enabled: false -> true
+== the HUD relay is turned on again (changes)
+              Text "HUD relay (tablet)" color=#FFF1F3F5 size=16
+-             Text "Off" color=#FF9AA4B0 size=12
++             Text "On" color=#FF56D364 size=12
+  ...
+                Text "Serves a read-only GET /hud on port 18480 to the local network only while the accessibility service is on. Turn off to stop the server." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 off desc="HUD relay (tablet)"
+-           Text "Port 18480 · Off" color=#FF9AA4B0 size=12 top=10
++             Switch "" color=#FFFFFFFF size=14 on desc="HUD relay (tablet)"
++           Text "Port 18480 · On" color=#FF9AA4B0 size=12 top=10

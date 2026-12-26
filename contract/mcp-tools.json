@@ -735,6 +735,50 @@
         "name": "phone_global_action"
       },
       {
+        "description": "Read or change one audio stream's volume with AudioManager: up/down by steps (1-15, default 1), set to level (0..max), mute, unmute, or get. Touches no screen. Returns stream, previous, level, max, muted.",
+        "inputSchema": {
+          "properties": {
+            "action": {
+              "enum": [
+                "up",
+                "down",
+                "set",
+                "mute",
+                "unmute",
+                "get"
+              ],
+              "type": "string"
+            },
+            "level": {
+              "description": "Target level 0..max for set.",
+              "type": "integer"
+            },
+            "steps": {
+              "description": "Default 1 (1-15) for up/down.",
+              "maximum": 15,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "stream": {
+              "description": "Default media.",
+              "enum": [
+                "media",
+                "call",
+                "ring",
+                "alarm",
+                "notification"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        "name": "phone_volume"
+      },
+      {
         "description": "List launchable apps (name, package), optionally filtered by query.",
         "inputSchema": {
           "properties": {

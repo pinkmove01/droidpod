@@ -14,6 +14,8 @@ public final class Tests {
         UpdateRulesTest.run();
         AutoClickRulesTest.run();
         AnnouncementRulesTest.run();
+        HudRulesTest.run();
+        VolumeRulesTest.run();
         MainUiTest.run();
         SelectorTest.run();
         ListMergeTest.run();

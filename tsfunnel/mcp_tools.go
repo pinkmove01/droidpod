@@ -35,6 +35,7 @@ var toolActions = map[string]toolSpec{
 	"phone_pinch":              {"pinch", true, screenControl, false},
 	"phone_key":                {"key", true, screenControl, false},
 	"phone_global_action":      {"global_action", true, screenControl, false},
+	"phone_volume":             {"volume", true, screenNone, false},
 	"phone_open_app":           {"open_app", true, screenControl, false},
 	"phone_open_url":           {"open_url", true, screenControl, false},
 	"phone_release":            {"release", false, screenNone, false},
@@ -294,6 +295,16 @@ var mcpTools = []map[string]any{
 			"action":      enumProp("", "back", "home", "recents", "notifications", "quick_settings", "dismiss_notifications", "wake", "lock"),
 			"return_tree": returnTreeProp,
 			"settle":      settleProp,
+		}),
+	},
+	{
+		"name":        "phone_volume",
+		"description": "Read or change one audio stream's volume with AudioManager: up/down by steps (1-15, default 1), set to level (0..max), mute, unmute, or get. Touches no screen. Returns stream, previous, level, max, muted.",
+		"inputSchema": schema([]string{"action"}, map[string]any{
+			"action": enumProp("", "up", "down", "set", "mute", "unmute", "get"),
+			"stream": enumProp("Default media.", "media", "call", "ring", "alarm", "notification"),
+			"steps":  map[string]any{"type": "integer", "minimum": 1, "maximum": 15, "description": "Default 1 (1-15) for up/down."},
+			"level":  prop("integer", "Target level 0..max for set."),
 		}),
 	},
 	{

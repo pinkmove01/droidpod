@@ -247,6 +247,14 @@
     <string name="action_test_arrival">测试到达</string>
     <string name="announcement_badge_off">关闭</string>
     <string name="announcement_badge_on">开启</string>
+    <string name="settings_hud_title">HUD 发送（平板）</string>
+    <string name="settings_hud_desc">从 Kakao Navi、Kakao T Driver、TMAP 或 Naver Map 读取当前导航状态，通过手机热点发送给后排平板：到达时间、剩余分钟数和距离、速度。不会发送目的地名称或位置。</string>
+    <string name="settings_hud_switch_title">HUD 发送（平板）</string>
+    <string name="settings_hud_switch_desc">仅在无障碍服务开启时，在本地网络提供只读的 GET /hud（端口 18480）。关闭即可停止服务器。</string>
+    <string name="hud_badge_on">开启</string>
+    <string name="hud_badge_off">关闭</string>
+    <string name="hud_status_on">端口 %1$d · 开启</string>
+    <string name="hud_status_off">端口 %1$d · 关闭</string>
     <string name="announcement_status_off">已关闭。开启乘客播报后，路线导航开始时会播放播报。</string>
     <string name="announcement_status_idle">等待中。Kakao Navi、Kakao T 司机端、TMAP 或 Naver Map 开始路线导航时就会播报。</string>
     <string name="announcement_status_scheduled">已预约播报：%1$s · %2$s</string>

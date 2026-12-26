@@ -114,6 +114,7 @@ final class TestApp {
             journal.clear();
         }
         PhoneAccessibilityService.lastPackage = "";
+        Hud.reset();
         allow(false, false, false, false);
     }
 

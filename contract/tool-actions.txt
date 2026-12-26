@@ -24,6 +24,7 @@ phone_drag | drag | yes | control
 phone_pinch | pinch | yes | control
 phone_key | key | yes | control
 phone_global_action | global_action | yes | control
+phone_volume | volume | yes | none
 phone_open_app | open_app | yes | control
 phone_open_url | open_url | yes | control
 phone_release | release | no | none

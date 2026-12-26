@@ -64,6 +64,8 @@ final class Prefs {
     public static final String KEY_ANNOUNCEMENT_VOICE = "announcement_voice";
     /** Whether the arrival announcement (하차 안내) is included, on by default. */
     public static final String KEY_ANNOUNCEMENT_ARRIVAL = "announcement_arrival";
+    /** Local read-only HUD relay for the back-seat tablet (port 18480), on by default. */
+    public static final String KEY_HUD_ENABLED = "hud_enabled";
     /** Whether the app asks GitHub once a day for a newer release, on by default. */
     static final String KEY_UPDATE_CHECKS = "update_checks";
     /** Whether a paired client with control access may start an update, on by default. */
@@ -305,6 +307,21 @@ final class Prefs {
             PhoneAccessibilityService.cancelAnnouncementNow();
             AnnouncementPlayer.stop();
         }
+    }
+
+    /** Whether the tablet HUD relay is served on port 18480, on until the owner turns it off. */
+    public static boolean hudEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_HUD_ENABLED, true);
+    }
+
+    /** Saves the HUD relay switch. Only the app's own screen calls this. */
+    public static void setHudEnabled(Context ctx, boolean enabled) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_HUD_ENABLED, enabled)
+                .apply();
+        Log.i(TAG, "hud_enabled=" + enabled);
+        PhoneAccessibilityService.hudSettingChanged();
     }
 
     static boolean updateChecksEnabled(Context ctx) {

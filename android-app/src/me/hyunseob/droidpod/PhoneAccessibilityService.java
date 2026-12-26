@@ -214,12 +214,38 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile String announcementPendingDest = "";
     private volatile String announcementPendingEta = "";
 
+    // ---- Local read-only HUD relay for the back-seat tablet (port 18480).
+    // Independent of the passenger announcement switch: the owner can turn
+    // the voice off and still want the tablet's small HUD to work.
+    private static final String HUD_TAG = "DroidPod";
+    /** Events are coalesced and scans spaced out, like the auto-click watcher. */
+    private static final long HUD_DEBOUNCE_MS = 120L;
+    private static final long HUD_MIN_INTERVAL_MS = 300L;
+    /** While guidance is up, re-read this often so updated_at_ms stays fresh for the tablet. */
+    private static final long HUD_RECHECK_MS = 2000L;
+    /**
+     * Guidance wording can flicker (a popup, a loading overlay, a reroute).
+     * The last active reading stays served for this long before the relay
+     * reports active:false; the tablet treats a reading older than 15 s as
+     * stale on its own.
+     */
+    private static final long HUD_END_GRACE_MS = 5000L;
+    private final AtomicBoolean hudScanScheduled = new AtomicBoolean(false);
+    private final Runnable hudScan = this::runHudScan;
+    private volatile Handler hudMain;
+    private volatile long lastHudScanAt;
+    private volatile long hudGuidanceMissSince;
+    private volatile HudServer hudServer;
+    /** True only while Android has connected this accessibility service. */
+    private volatile boolean connected;
+
     // ---------------------------------------------------------------- lifecycle
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        connected = true;
         overlay = new AgentOverlay(this);
         // Loads the pairing code so it is redacted from the first tree on.
         Prefs.getPairingCode(this);
@@ -228,6 +254,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (!BridgeState.get().serviceRunning) {
             BridgeService.ensureStarted(this);
         }
+        if (Prefs.hudEnabled(this)) startHudRelay();
     }
 
     @Override
@@ -256,6 +283,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
         if (Prefs.announcementEnabled(this) && isAutoClickEvent(type)) {
             scheduleAnnouncementScan(event);
+        }
+        if (Prefs.hudEnabled(this) && isAutoClickEvent(type)) {
+            scheduleHudScan(event);
         }
     }
 
@@ -905,6 +935,127 @@ public class PhoneAccessibilityService extends AccessibilityService {
         if (ax != null) ax.endAnnouncementTrip();
     }
 
+    // ---------------------------------------------------------------- local HUD relay
+
+    /** The owner flipped the HUD switch: start or stop the local server. */
+    static void hudSettingChanged() {
+        PhoneAccessibilityService ax = instance;
+        if (ax != null && ax.connected) ax.applyHudSetting();
+    }
+
+    private void applyHudSetting() {
+        Handler h = hudMainHandler();
+        if (h == null) return;
+        h.post(() -> {
+            if (Prefs.hudEnabled(this)) startHudRelay();
+            else stopHudRelay();
+        });
+    }
+
+    /** Starts the read-only 18480 server once; the reading is served from {@link Hud#current()}. */
+    private synchronized void startHudRelay() {
+        HudServer s = hudServer;
+        if (s != null && s.isRunning()) return;
+        HudServer fresh = new HudServer(Hud.PORT, Hud::current);
+        boolean bound = fresh.start();
+        hudServer = fresh;
+        Log.i(HUD_TAG, "hud relay started port=" + Hud.PORT + " bound=" + (bound ? 1 : 0));
+        if (bound) postHudScan(0L);
+    }
+
+    /** Stops the local server and publishes an inactive reading. */
+    private synchronized void stopHudRelay() {
+        HudServer s = hudServer;
+        hudServer = null;
+        if (s != null) s.stop();
+        Handler h = hudMain;
+        if (h != null) h.removeCallbacks(hudScan);
+        hudScanScheduled.set(false);
+        hudGuidanceMissSince = 0L;
+        Hud.publish(Hud.inactive(System.currentTimeMillis()));
+        Log.i(HUD_TAG, "hud relay stopped");
+    }
+
+    /** Queues one HUD read after a short quiet period; only the watched apps wake it. */
+    private void scheduleHudScan(AccessibilityEvent event) {
+        String pkg = event.getPackageName() == null ? "" : event.getPackageName().toString();
+        if (!Announcement.isTargetPackage(pkg)) return;
+        long t = now();
+        long wait = HUD_DEBOUNCE_MS;
+        long since = t - lastHudScanAt;
+        if (since >= 0L && since < HUD_MIN_INTERVAL_MS) {
+            wait = Math.max(wait, HUD_MIN_INTERVAL_MS - since);
+        }
+        postHudScan(wait);
+    }
+
+    /** Queues the one next HUD read; a newer request replaces an older one. */
+    private void postHudScan(long waitMs) {
+        Handler h = hudMainHandler();
+        if (h == null) return;
+        hudScanScheduled.set(true);
+        h.removeCallbacks(hudScan);
+        h.postDelayed(hudScan, Math.max(0L, waitMs));
+    }
+
+    private Handler hudMainHandler() {
+        Handler h = hudMain;
+        if (h != null) return h;
+        synchronized (this) {
+            if (hudMain == null) {
+                try {
+                    hudMain = new Handler(Looper.getMainLooper());
+                } catch (RuntimeException e) {
+                    return null;
+                }
+            }
+            return hudMain;
+        }
+    }
+
+    /**
+     * One pass of the HUD reader: if a watched navigation app is in front and
+     * giving route guidance to a destination, turn the screen text into a
+     * small numeric reading and publish it for the local server. The same
+     * guards as the announcer hold: never while the screen is off, never a
+     * protected app and never a protected node.
+     */
+    void runHudScan() {
+        hudScanScheduled.set(false);
+        long t = now();
+        lastHudScanAt = t;
+        if (!Prefs.hudEnabled(this)) {
+            stopHudRelay();
+            return;
+        }
+        if (!isScreenOn()) return;
+        List<AccessibilityWindowInfo> ws = windowsSafe();
+        if (sensitiveOnScreen(ws) != null) return;
+        AccessibilityWindowInfo win = activeAppWindow(ws);
+        String pkg = win == null ? null : windowPackage(win);
+        if (win == null || !Announcement.isTargetPackage(pkg)) return;
+        AccessibilityNodeInfo root = win.getRoot();
+        if (root == null) return;
+        List<String> texts = collectAnnouncementTexts(root);
+        long wall = System.currentTimeMillis();
+        Hud.Reading reading = Hud.read(texts, wall);
+        if (reading.active) {
+            hudGuidanceMissSince = 0L;
+            Hud.publish(reading);
+            postHudScan(HUD_RECHECK_MS);
+            return;
+        }
+        if (!Hud.current().active) return;
+        if (hudGuidanceMissSince == 0L) hudGuidanceMissSince = t;
+        long missedFor = t - hudGuidanceMissSince;
+        if (missedFor >= HUD_END_GRACE_MS) {
+            hudGuidanceMissSince = 0L;
+            Hud.publish(Hud.inactive(wall));
+            return;
+        }
+        postHudScan(Math.min(HUD_RECHECK_MS, HUD_END_GRACE_MS - missedFor + 50L));
+    }
+
     private static boolean isStructuralContentChange(int type, AccessibilityEvent event) {
         if (type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || Build.VERSION.SDK_INT < 28) return false;
         int changes = event.getContentChangeTypes();
@@ -930,6 +1081,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
         announcementScanScheduled.set(false);
         announcementScheduled = false;
+        connected = false;
+        stopHudRelay();
         currentEditor = null;
         clearScreenshots();
         if (instance == this) instance = null;

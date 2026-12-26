@@ -246,6 +246,14 @@
     <string name="action_test_arrival">하차 테스트</string>
     <string name="announcement_badge_off">꺼짐</string>
     <string name="announcement_badge_on">켜짐</string>
+    <string name="settings_hud_title">HUD 송신 (태블릿 연동)</string>
+    <string name="settings_hud_desc">카카오내비·카카오 T 기사용·티맵·네이버지도 화면에서 도착 예정 시각·남은 시간·남은 거리·속도를 읽어 공폰 핫스팟으로 뒷좌석 태블릿에 보냅니다. 목적지 이름과 위치는 보내지 않습니다.</string>
+    <string name="settings_hud_switch_title">HUD 송신 (태블릿 연동)</string>
+    <string name="settings_hud_switch_desc">접근성 서비스가 켜져 있는 동안에만 로컬 네트워크에 읽기 전용 GET /hud(포트 18480)를 엽니다. 끄면 서버가 멈춥니다.</string>
+    <string name="hud_badge_on">켜짐</string>
+    <string name="hud_badge_off">꺼짐</string>
+    <string name="hud_status_on">포트 %1$d · 켜짐</string>
+    <string name="hud_status_off">포트 %1$d · 꺼짐</string>
     <string name="announcement_status_off">꺼짐. 승객 안내방송을 켜면 길 안내가 시작될 때 안내방송을 재생합니다.</string>
     <string name="announcement_status_idle">대기 중. 카카오내비·카카오 T 기사용·티맵·네이버지도에서 길 안내가 시작되기를 기다립니다.</string>
     <string name="announcement_status_scheduled">방송 예약됨: %1$s · %2$s</string>

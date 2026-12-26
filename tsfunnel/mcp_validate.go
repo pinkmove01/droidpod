@@ -29,6 +29,7 @@ var (
 		"key":                keySet("key", "repeat", "return_tree", "settle"),
 		"wait":               keySet("text", "text_gone", "exact", "package", "desc", "hint", "text_regex", "res_id", "class", "within", "timeout_ms", "return_tree", "settle"),
 		"global_action":      keySet("action", "return_tree", "settle"),
+		"volume":             keySet("action", "stream", "steps", "level"),
 		"list_apps":          keySet("query"),
 		"open_app":           keySet("app", "timeout_ms", "return_tree", "settle"),
 		"open_url":           keySet("url", "allow_deep_link", "wait_package", "timeout_ms", "return_tree", "settle"),
@@ -940,6 +941,49 @@ func checkActionArgs(action, ctx string, m map[string]any) string {
 	case "list_apps":
 		if _, _, msg := checkString(m, "query"); msg != "" {
 			return msg
+		}
+
+	case "volume":
+		action, ok, msg := checkEnum(m, "action", "up", "down", "set", "mute", "unmute", "get")
+		if msg != "" {
+			return msg
+		}
+		if !ok {
+			return "action must be one of up, down, set, mute, unmute, get."
+		}
+		if _, _, msg := checkEnum(m, "stream", "media", "call", "ring", "alarm", "notification"); msg != "" {
+			return msg
+		}
+		steps, hasSteps, msg := checkInt(m, "steps")
+		if msg != "" {
+			return msg
+		}
+		if hasSteps && (steps < 1 || steps > 15) {
+			return "steps must be an integer from 1 to 15."
+		}
+		level, hasLevel, msg := checkInt(m, "level")
+		if msg != "" {
+			return msg
+		}
+		if hasLevel && (level < 0 || level > 100) {
+			return "level must be an integer from 0 to 100."
+		}
+		switch action {
+		case "set":
+			if !hasLevel {
+				return "set requires level."
+			}
+			if hasSteps {
+				return "steps is only used with up and down."
+			}
+		case "up", "down":
+			if hasLevel {
+				return "level is only used with set."
+			}
+		default:
+			if hasSteps || hasLevel {
+				return "steps and level are only used with up, down and set."
+			}
 		}
 
 	case "open_app":

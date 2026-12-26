@@ -217,6 +217,9 @@ public class MainActivity extends Activity {
     private EditText announcementTemplateInput;
     private TextView announcementBadge;
     private TextView announcementStatus;
+    private Switch hudSwitch;
+    private TextView hudBadge;
+    private TextView hudStatus;
     private TextView checksSummaryText;
     private LinearLayout checksListBox;
     private View settingsRestrictedBox;
@@ -891,6 +894,7 @@ public class MainActivity extends Activity {
 
         container.addView(buildAutoClickCard(), topMargin(14));
         container.addView(buildAnnouncementCard(), topMargin(14));
+        container.addView(buildHudCard(), topMargin(14));
 
         container.addView(buildScriptsCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
@@ -1106,6 +1110,40 @@ public class MainActivity extends Activity {
         announcementStatus.setLineSpacing(dp(2), 1f);
         card.addView(announcementStatus, topMargin(10));
         return card;
+    }
+
+    /** Local read-only HUD relay card: the switch and the port the back-seat tablet reads. */
+    private LinearLayout buildHudCard() {
+        LinearLayout card = card();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(text(getString(R.string.settings_hud_title), 16, TEXT, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hudBadge = text("", 12, TEXT_DIM, true);
+        header.addView(hudBadge, wrap());
+        card.addView(header);
+
+        TextView desc = text(getString(R.string.settings_hud_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        TextView switchDetail = text(getString(R.string.settings_hud_switch_desc), 12, TEXT_DIM, false);
+        switchDetail.setLineSpacing(dp(2), 1f);
+        String switchTitle = getString(R.string.settings_hud_switch_title);
+        hudSwitch = colorSwitch(Prefs.hudEnabled(this), switchTitle);
+        hudSwitch.setOnCheckedChangeListener((v, on) -> onHudSwitchChanged(on));
+        card.addView(settingRow(switchTitle, switchDetail, hudSwitch), topMargin(14));
+
+        hudStatus = text("", 12, TEXT_DIM, false);
+        hudStatus.setLineSpacing(dp(2), 1f);
+        card.addView(hudStatus, topMargin(10));
+        return card;
+    }
+
+    /** Turning the HUD switch writes it at once, so the relay starts or stops right away. */
+    private void onHudSwitchChanged(boolean on) {
+        Prefs.setHudEnabled(this, on);
+        updateUi();
     }
 
     /** The tinted switch used by the announcement card. */
@@ -1447,6 +1485,18 @@ public class MainActivity extends Activity {
         announcementBadge.setTextColor(textOf(ui.announcementBadgeTone));
         setText(announcementStatus, ui.announcementLine);
         announcementStatus.setTextColor(textOf(ui.announcementLineTone));
+
+        if (hudSwitch != null) {
+            boolean hudOn = Prefs.hudEnabled(this);
+            if (hudSwitch.isChecked() != hudOn) {
+                hudSwitch.setOnCheckedChangeListener(null);
+                hudSwitch.setChecked(hudOn);
+                hudSwitch.setOnCheckedChangeListener((v, on) -> onHudSwitchChanged(on));
+            }
+            setText(hudBadge, getString(hudOn ? R.string.hud_badge_on : R.string.hud_badge_off));
+            hudBadge.setTextColor(textOf(hudOn ? MainUi.Tone.GREEN : MainUi.Tone.DIM));
+            setText(hudStatus, getString(hudOn ? R.string.hud_status_on : R.string.hud_status_off, Hud.PORT));
+        }
 
         setText(updateStatus, ui.updateStatus);
         updateStatus.setTextColor(textOf(ui.updateStatusTone));

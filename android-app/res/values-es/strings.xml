@@ -369,6 +369,14 @@
     <string name="action_test_arrival">Probar llegada</string>
     <string name="announcement_badge_off">Desactivado</string>
     <string name="announcement_badge_on">Activado</string>
+    <string name="settings_hud_title">Retransmisión HUD (tableta)</string>
+    <string name="settings_hud_desc">Envía el estado de navegación actual de Kakao Navi, Kakao T Driver, TMAP o Naver Map a la tableta de los pasajeros mediante el punto de acceso del teléfono: hora de llegada, minutos y distancia restantes y velocidad. No envía el nombre del destino ni la ubicación.</string>
+    <string name="settings_hud_switch_title">Retransmisión HUD (tableta)</string>
+    <string name="settings_hud_switch_desc">Ofrece solo en la red local un GET /hud de solo lectura en el puerto 18480 mientras el servicio de accesibilidad esté activo. Desactívalo para detener el servidor.</string>
+    <string name="hud_badge_on">Activado</string>
+    <string name="hud_badge_off">Desactivado</string>
+    <string name="hud_status_on">Puerto %1$d · Activado</string>
+    <string name="hud_status_off">Puerto %1$d · Desactivado</string>
     <string name="announcement_status_off">Desactivado. Activa Aviso a pasajeros para reproducir el aviso al iniciar la guía de ruta.</string>
     <string name="announcement_status_idle">En espera. La guía de ruta en Kakao Navi, Kakao T Driver, TMAP o Naver Map activará el aviso.</string>
     <string name="announcement_status_scheduled">Aviso programado: %1$s · %2$s</string>

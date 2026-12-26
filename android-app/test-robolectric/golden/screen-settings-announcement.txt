@@ -105,6 +105,17 @@ ScrollView
           Text "Off. Turn on Passenger announcement to play it after route guidance starts." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
+            Text "HUD relay (tablet)" color=#FFF1F3F5 size=16
+            Text "On" color=#FF56D364 size=12
+          Text "Sends the current navigation status from Kakao Navi, Kakao T Driver, TMAP or Naver Map to the back-seat tablet over the phone hotspot: arrival time, remaining minutes and distance, and speed. No destination name or location is sent." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "HUD relay (tablet)" color=#FFF1F3F5 size=14
+              Text "Serves a read-only GET /hud on port 18480 to the local network only while the accessibility service is on. Turn off to stop the server." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="HUD relay (tablet)"
+          Text "Port 18480 · On" color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
             Text "Scripts" color=#FFF1F3F5 size=16
             Text "" color=#FF56D364 size=12
           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4

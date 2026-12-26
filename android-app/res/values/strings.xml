@@ -256,6 +256,14 @@
     <string name="action_test_arrival">Test Arrival</string>
     <string name="announcement_badge_off">Off</string>
     <string name="announcement_badge_on">On</string>
+    <string name="settings_hud_title">HUD relay (tablet)</string>
+    <string name="settings_hud_desc">Sends the current navigation status from Kakao Navi, Kakao T Driver, TMAP or Naver Map to the back-seat tablet over the phone hotspot: arrival time, remaining minutes and distance, and speed. No destination name or location is sent.</string>
+    <string name="settings_hud_switch_title">HUD relay (tablet)</string>
+    <string name="settings_hud_switch_desc">Serves a read-only GET /hud on port 18480 to the local network only while the accessibility service is on. Turn off to stop the server.</string>
+    <string name="hud_badge_on">On</string>
+    <string name="hud_badge_off">Off</string>
+    <string name="hud_status_on">Port %1$d · On</string>
+    <string name="hud_status_off">Port %1$d · Off</string>
     <string name="announcement_status_off">Off. Turn on Passenger announcement to play it after route guidance starts.</string>
     <string name="announcement_status_idle">Waiting. Route guidance in Kakao Navi, Kakao T Driver, TMAP or Naver Map will trigger the announcement.</string>
     <string name="announcement_status_scheduled">Announcement scheduled: %1$s · %2$s</string>
